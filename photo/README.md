@@ -1,37 +1,49 @@
-# Opus V4 still benchmark
+# Opus V5 material benchmark
 
-Blender generates the geometry, material IDs and an off-axis camera from an approximate single-view reconstruction. The final PNGs use the standalone C++ renderer. Blender's own render will look different. The two rooms are static, with estimated dimensions and a separate lighting rig for each room. The camera height assumed for the kitchen was 1.39 m. Do not use these models for manufacture.
+Blender builds the static meshes and calibrated off-axis cameras. The PNGs use the standalone C++ renderer. Blender's own render will look different. Both rooms are approximate single-view reconstructions with independent lighting rigs. The camera height assumed for the blue kitchen was 1.39 m. Do not use the models for manufacture.
 
 ## Run
 
-Use Linux with Blender 4.3.2, g++ with C++17 and OpenMP, Embree 4 (libembree4.so.4), Bash and FFmpeg. Optional scoring needs Python 3, NumPy and Pillow with WebP support. From the repository root run these commands sequentially.
+Use Linux with Blender 4.3.2, g++ with C++17 and OpenMP, Embree 4 (libembree4.so.4), Bash and FFmpeg. Optional scoring and tests need Python 3, NumPy and Pillow with WebP support. From the repository root, run sequentially because the jobs share intermediate files.
 
 ```sh
 cd photo
 bash bench blue
 bash bench oak
+python3 test_finishes.py
 ```
 
-This overwrites Blue-Kitchen.blend and Oak-Panel.blend respectively. Save a copy before making hand edits. Each room directory contains V3.png, V4.png, logs and exported scene data. Both jobs share temporary files. To score during generation, pass the corresponding original portrait photograph as a second argument to bench. You can also score existing outputs directly.
+The scripts overwrite Blue-Kitchen.blend and Oak-Panel.blend. Save hand edits separately. The directories blue and oak receive V4.png, V5.png, logs and exported scene data. The oak job also writes Rift.png. Original photographs are private and used only for scoring. To include reference scores and repeat the timing experiment, supply the original 3:4 portraits as the optional second arguments.
 
 ```sh
-python3 evaluate.py blue /path/to/kitchen.jpeg blue/V3.png blue/V4.png
-mv scores.json blue/
-python3 evaluate.py oak /path/to/oak.webp oak/V3.png oak/V4.png
-mv scores.json oak/
+OPUS_REPEAT=3 bash bench blue /path/to/kitchen.jpeg
+OPUS_REPEAT=3 bash bench oak /path/to/oak.webp
 ```
 
-Reference photographs are private and only needed for scoring. No photo pixels are used as render inputs. The .rig files give key, ceiling and strip endpoint positions in metres, followed by strip colour, fill colour and three scalar controls for power, strip power and sky rotation.
+The default pipeline still renders the 9:16 animation. OPUS_PHOTO=3 and 4 retain the previous static modes. OPUS_PHOTO=5 reads finishes.txt in material index order alongside the unchanged mesh, lens and light files. Each .rig lists key, ceiling and strip endpoint positions in metres, strip and fill RGB, key power, strip power and sky rotation.
 
-## Comparison
+## What changed
 
-OPUS_PHOTO=3 uses V3 lighting developed for the original animated kitchen. OPUS_PHOTO=4 adds configurable lights, local visibility and bounce estimates, material reflection changes and a new tone curve. Both use identical geometry, a 3:4 calibrated camera and no temporal jitter. With OPUS_PHOTO unset the original 9:16 pipeline remains active.
+* The Blender exporter associates named finishes with materials. Each entry corresponds to one index in k.bin. Unknown names or a mismatched table length are errors.
+* The wood model samples growth rings along a tapered log with offsets, pores, flecks and distance filtering. Oak includes a view-dependent cool reflection. The default cut (A) shows arching grain. The alternate rift cut (B) moves further from the pith. Change the oak entry to rift-oak to select B. The benchmark generates both.
+* Satin metal uses a procedural room reflection with separate horizontal and vertical blur widths, fine surface perturbations and local reflection rays. Black appliance glass combines reflected geometry and a window highlight. A visibility ray reduces LED spill on wood and plaster.
+* The reflection environment is an approximation suited to these interiors. Its window shape and room colours are tuned, and grain uses world coordinates on static objects. This mode has not been validated on moving geometry.
 
-| Room | V3 RGB MAE | V4 RGB MAE | V3 seconds | V4 seconds |
+## Evaluation
+
+Each run uses nine OpenMP threads, a 2160 × 2880 frame and 32 ambient occlusion samples. Renderer logs cover the C++ frame including the acceleration structure build and PPM output. They exclude Blender export, compilation and Lanczos resizing to 1440 × 1920. Trial order alternates. The extra rift variant is excluded from the timings.
+
+The evaluator applies EXIF orientation and resizes to 1080 × 1440 without registration. Mean absolute error and root mean square error use encoded RGB on a 0–255 scale. The new results file records both versions by name and includes individual timings. The earlier blue.json and oak.json are historical V3 and V4 scores in that order.
+
+Both rooms guided V5 development. These measurements describe agreement with these photographs, including geometry and exposure errors. The second scene is no longer an independent test. Small score differences, particularly between different grain patterns, do not establish perceptual preference.
+
+### Results for this revision
+
+The [full results](results/v5.json) include regional errors. Both jobs used the same mesh, camera and rig exports as the V4 checkout. The V4 baseline in the new build was identical on oak. On the kitchen three pixels differed by one code value each, leaving the reported errors unchanged.
+
+| Scene | V4 RGB MAE | V5 RGB MAE | V4 median | V5 median |
 | --- | ---: | ---: | ---: | ---: |
-| Blue kitchen | 52.954 | 23.992 | 4.91 | 4.97 |
-| Oak panels | 29.852 | 21.730 | 3.24 | 3.01 |
+| Kitchen | 23.992 | 22.594 | 5.55 s | 5.34 s |
+| Oak | 21.730 | 14.238 | 3.33 s | 3.63 s |
 
-Single CPU timings cover the C++ frame including scene build and PPM output, with 9 OpenMP threads, 2160 × 2880 and 32 occlusion samples. Blender export, compilation and Lanczos resizing to 1440 × 1920 are excluded. The JSON files under results list V3 first, then V4. They use absolute and RMS differences in encoded 8-bit RGB at 1080 × 1440 after EXIF orientation, with no alignment.
-
-The blue kitchen guided development. The shader code stayed fixed for the oak test, with camera, materials and light placement fitted to that second room. These scores measure agreement with specific images, including framing, exposure and modelling differences. They cannot establish general photorealism or isolate the effect of any single shader. The lower refrigerator door regressed and the microwave changed little. The oak still lacks the warmer hue and lateral lighting variation in the photograph.
+The lower refrigerator region improved from 18.219 to 7.724 and the microwave from 46.758 to 41.338. The upper steel patch was close to unchanged (14.130 to 14.210). Display case error rose from 18.870 to 19.532. Oak B scored 14.439. Timing ranges overlapped for both rooms.

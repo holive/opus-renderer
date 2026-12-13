@@ -1,17 +1,37 @@
 #!/bin/bash
-set -eu
+set -euo pipefail
 name=${1:-blue}
 case "$name" in blue|oak) ;; *) exit 64;; esac
+runs=${OPUS_REPEAT:-1}
+[[ "$runs" =~ ^[1-9][0-9]*$ ]] || exit 64
 bash generate "$name"
 mkdir -p "$name"
-cp k.bin lens.txt rig.txt "$name"
+cp k.bin lens.txt rig.txt finishes.txt "$name"
 g++ ../render.cpp -o studio -std=c++17 -march=native -O3 -ffast-math -fopenmp -l:libembree4.so.4
 export OMP_NUM_THREADS=${OMP_NUM_THREADS:-9}
-for v in 3 4; do
- OPUS_PHOTO=$v ./studio 2160 32 191 2>"$name/v$v.log"
- ffmpeg -v error -y -i frames/191.ppm -vf scale=1440:1920:flags=lanczos -frames:v 1 -update 1 "$name/V$v.png"
+render_one(){
+ local mode=$1 file=$2
+ OPUS_PHOTO="$mode" ./studio 2160 32 191 2>>"$name/$file.log"
+ ffmpeg -v error -y -i frames/191.ppm -vf scale=1440:1920:flags=lanczos -frames:v 1 -update 1 "$name/$file.png"
+}
+: > "$name/V4.log"
+: > "$name/V5.log"
+for ((i=0;i<runs;i++)); do
+ versions=(4 5)
+ if (( i % 2 )); then versions=(5 4); fi
+ for v in "${versions[@]}"; do render_one "$v" "V$v"; done
 done
 if [ -n "${2:-}" ]; then
- python3 evaluate.py "$name" "$2" "$name/V3.png" "$name/V4.png"
- mv scores.json "$name/"
+ python3 evaluate.py "$name" "$2" "$name/V4.png" "$name/V5.png"
+ mv scores.json "$name/scores-v5.json"
+fi
+if [[ "$name" == oak ]]; then
+ trap 'cp oak/finishes.txt finishes.txt' EXIT
+ sed 's/^oak$/rift-oak/' oak/finishes.txt > finishes.txt
+ : > oak/Rift.log
+ render_one 5 Rift
+ if [ -n "${2:-}" ]; then
+  python3 evaluate.py oak "$2" oak/V5.png oak/Rift.png
+  mv scores.json oak/grain.json
+ fi
 fi

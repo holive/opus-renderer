@@ -1,5 +1,6 @@
 // Material-driven still renderer. Studio rig data is in metres, scene linear RGB.
 const int photoMode=getenv("OPUS_PHOTO")?atoi(getenv("OPUS_PHOTO")):0;
+const bool studioMode=photoMode==4||photoMode==5;
 struct Rig {
  V key,ceiling,stripStart,stripEnd,stripColor,fill;
  float power,stripPower,skyYaw;
@@ -70,6 +71,7 @@ V studioSky(V r,float rough){
  v=v*(1-.62f*gaussian(az+.272f,.037f+b*.26f))*(1-.33f*gaussian(az-.34f,.063f));
  return v+one*gaussian(r.z-.66f,.01f+rough*.33f)*1.18f;
 }
+#include "finishes.hpp"
 V studioShade(Ray h,float ao,int depth=0){
  V d=h.d;
  if(h.geom==~0u)return studioSky(d,.16f);
@@ -84,13 +86,21 @@ V studioShade(Ray h,float ao,int depth=0){
   V mirror=studioShade(cast(p+n*.00053f,r),.81f,depth+1);
   return mix(transmit*m.col*V{1.137f,1.05f,.662f},mirror,fresnel(.119f,nv));
  }
+ Finish finish=photoMode==5?finishes[ids[h.prim]]:Finish::Base;
  V c=m.col;
+ float fibre=0;
  if(k==1)c=c*(1+.029f*noise((p.x+p.y)*274,(p.z+p.y)*322)+.04f*noise(p.y*4,p.x*5+p.z*4));
  if(k==2||k==3){
   float a=p.z,b=abs(n.y)>abs(n.x)?p.x:p.y;
   if(k==3||abs(n.z)>.51f){a=p.x;b=p.y+p.z;}
-  float warp=.004f*noise(a*4,b*9);
-  c=c*(1+1.08f*grain(a,b+warp)+.087f*noise(a*2,b*98)+.061f*noise(a*3,b*295));
+  if(photoMode==5){
+   Veneer cut=veneer(a,b,h.f/(sqrtf(F.len2())*max(.22f,nv)),finish);
+   fibre=cut.fibre;
+   c=c*(1+cut.tint);
+  }else{
+   float warp=.004f*noise(a*4,b*9);
+   c=c*(1+1.08f*grain(a,b+warp)+.087f*noise(a*2,b*98)+.061f*noise(a*3,b*295));
+  }
  }
  if(k==12)c=c*(1+.024f*noise(p.x*5,p.y*5)+.013f*noise(p.x*39,p.y*42)+.021f*noise(p.x*280,p.y*274));
  if(k==4)c=c*(1+.7f*noise((p.x+p.z)*250,p.y*262));
@@ -105,6 +115,18 @@ V studioShade(Ray h,float ao,int depth=0){
  float inside=gaussian((p.x-rig.stripStart.x),.228f)*sm((p.y-rig.stripStart.y+.252f)*15);
  float strip=rig.stripPower*inside/(1+sq(proximity/.184f));
   strip*=1+.26f*sin(p.z*6.4f)+.11f*sin(p.z*14.2f);
+ if(photoMode==5&&strip>.013f&&inside>.01f&&proximity>.015f&&(k==2||k==3||k==1)){
+  V axis=rig.stripEnd-rig.stripStart;
+  V to=rig.stripStart+axis*sat(axis.dot(p-rig.stripStart)/max(1.e-7f,axis.len2()))-p;
+  if(to.dot(n)<0)strip*=.05f;
+  else{
+   Ray block=cast(p+n*.0005f,to.unit(),sqrtf(to.len2()));
+   if(block.geom!=~0u){
+    int tex=mats[ids[block.prim]].tex;
+    if(tex!=6&&tex!=7&&tex!=8)strip*=.09f;
+   }
+  }
+ }
  if(k==0&&m.col.x>.8f)light=light+one*.41f;
  float practical=sm((rig.key.x+.47f-p.x)*3.95f)*sm((luminance(c)-.036f)*5);
  light=light+V{1,.91f,.716f}*practical*(1.55f+.81f*a);
@@ -138,6 +160,40 @@ V studioShade(Ray h,float ao,int depth=0){
  if(k==0&&m.spec>.14f&&luminance(m.col)>.18f)
   diffuse=diffuse*1.35f+studioSky(r,.071f)*.267f;
  if(k==3&&n.y<-.72f)diffuse=diffuse*V{2.29f,1.84f,1.45f};
+ if(finish==Finish::Oak||finish==Finish::RiftOak)diffuse=oakCoat(diffuse,p,n,r,nv,ao,fibre);
+ if(finish==Finish::Ash){
+  float face=sat(-n.y);
+  diffuse=diffuse*mix(V{.788f,.718f,.635f},V{1.48f,1.26f,1.085f},face);
+ }
+ if(finish==Finish::Freijo)diffuse=diffuse*1.026f;
+ if(finish==Finish::Edging)diffuse=diffuse*V{1.22f,1.16f,1.11f};
+ if(finish==Finish::Obsidian||finish==Finish::Glaze){
+  V reflected=studioSky(r,.04f);
+  if(!depth){
+   Ray mirror=cast(p+n*.0005f,r);
+   if(mirror.geom!=~0u)reflected=studioShade(mirror,.73f,1);
+  }
+  float az=atan2f(r.x,-r.y)-rig.skyYaw;
+  float spot=softBox(az+.268f,.038f,.003f)*softBox(r.z,.156f,.016f);
+  if(fabsf(n.z)>.6f)spot=0;
+  if(finish==Finish::Glaze){
+   spot=softBox(az,.12f,.039f);
+   diffuse=diffuse*1.52f;
+  }
+  if(finish==Finish::Obsidian&&fabsf(n.y)<.98f)
+   spot+=2.4f*softBox(az-.398f,.05f,.023f);
+  spot+=softBox(az-.14f,.027f,.013f)*softBox(r.z,.16f,.014f);
+  float f=fresnel(finish==Finish::Obsidian?.016f:.071f,nv);
+  return diffuse+reflected*f+V{1,.97f,.92f}*(spot*.053f);
+ }
+ if(finish==Finish::Satin||finish==Finish::Brushed){
+  V local=studioSky(r,.12f);
+  if(!depth){
+   Ray hit=cast(p+n*.0005f,r,4);
+   if(hit.geom!=~0u)local=studioShade(hit,.72f,1);
+  }
+  return brushed(p,n,d,diffuse,local,ao,finish);
+ }
  if(k==9){
   float rough=m.spec>.8f?.031f:m.spec>.6f?.103f:.143f;
   V sky=studioSky(r,rough);

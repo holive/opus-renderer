@@ -11,13 +11,15 @@ s=b.context.scene
 s.render.resolution_x=1440;s.render.resolution_y=1920;s.render.resolution_percentage=100
 s.world=b.data.worlds.new('Daylight');s.world.color=(.63,.67,.72)
 parts=[];roots=[];mats=[];cur=None
+finishes=[]
 rng=random.Random(2532);u=rng.uniform
 def obj(name,mesh=None):
  o=b.data.objects.new(name,mesh);s.collection.objects.link(o);return o
 def group(name):
  global cur
  cur=obj(name);cur.empty_display_size=.03;roots.append(cur)
-def mat(name,hexcode,spec=.02,tex=0):
+def mat(name,hexcode,spec=.02,tex=0,finish="default"):
+ finishes.append(finish)
  m=b.data.materials.new(name);c=[(int(hexcode[i:i+2],16)/255)**2.2 for i in (0,2,4)]
  m.diffuse_color=(*c,1);m.roughness=.38;m.metallic=spec if tex==9 else 0
  m['idx']=len(mats);mats.append((*c,spec,tex))
@@ -79,25 +81,26 @@ wall=mat('Chalk plaster','dddfe4',.01,1)
 white=mat('Porcelain','f9f7f6')
 blue=mat('Midnight lacquer','334362',.055)
 deep=mat('Marine','142541',.045)
-edge=mat('Edgeband','958372',.028,3)
-wood=mat('Smoked ash','88746c',.024,2)
-honey=mat('Freijo','a66031',.026,2)
+edge=mat('Edgeband','958372',.028,3,finish="edging")
+wood=mat('Smoked ash','88746c',.024,2,finish="ash")
+honey=mat('Freijo','a66031',.026,2,finish="freijo")
 pine=mat('Cut edge','c6a582',.021,3)
 coal=mat('Shadow','15151c',.03)
 iron=mat('Galvanised rail','26242b',.09)
-ink=mat('Black glass','0a0b12',.21)
+ink=mat('Black glass','0a0b12',.21,finish="obsidian")
 glass=mat('Clear display','f9fbff',.08,6)
 lit=mat('Warm diffuser','ffdb94',.01,8)
 light=mat('Ceiling line','fffdf3',.01,8)
-inox=mat('Brushed steel','9fa6ae',.54,9)
-fridge=mat('Satin nickel','a6a7ac',.66,9)
+inox=mat('Brushed steel','9fa6ae',.54,9,finish="brushed")
+fridge=mat('Satin nickel','a6a7ac',.66,9,finish="satin")
 mirror=mat('Polished chrome','cdd2df',.89,9)
 tile=mat('Limestone porcelain','dfd6c8',.054,12)
 stone=mat('Black granite','1b191c',.15,4)
 grey=mat('Control panel','989aa3',.18)
-red=mat('Bourbon','5d3124',.14)
+red=mat('Bourbon','5d3124',.14,finish="glaze")
 cream=mat('Ivory plastic','e4e1da')
 def write_scene(name):
+ with open("finishes.txt","w") as out: print(*finishes,sep="\n",file=out)
  R=cam.R
  camera=obj('Calibrated camera',b.data.cameras.new('Phone'))
  camera.matrix_world=Matrix(np.column_stack((R[:,0],R[:,2],-R[:,1])).tolist()).to_4x4()

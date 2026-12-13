@@ -10,7 +10,7 @@ B(-2.519,-2.47,y-.046,y+.102,0,2.68,inox)
 for z in [.489,1.34,2.213,2.626]:
  cyl(-2.494,y-.048,z,.017,.005,iron,24,'Y')
 group('02   White oak wall panels')
-oak=mat('Natural oak','dbb98e',.035,2)
+oak=mat('Natural oak','dbb98e',.035,2,finish='oak')
 aperture=mat('Dark aperture','26272b')
 for j in range(4):
  a=x+w*j+.004;c=a+w-.008
