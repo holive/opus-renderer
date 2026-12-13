@@ -1,3 +1,7 @@
+# Opus Renderer V4 stills
+
+See [the two real-room benchmarks](photo/README.md) for the static 3:4 workflow and results. The original animation workflow follows below.
+
 # Opus Renderer V3
 
 Kitchen 03  ·  Opus Interiores

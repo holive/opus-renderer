@@ -520,16 +520,24 @@ float film(float x){
  float y=(x*(1.71f*x+.119f))/(x*(1.56f*x+.799f)+.224f);
  return sat(powf(y,.4545f));
 }
+#include "photo/studio.hpp"
 void frame(int f,const char* path){
  double start=omp_get_wtime();build(f);auto shot=cam[f];float jx=jitter(f,2),jy=jitter(f,3);
  eye=shot.pos;F=(shot.aim-eye).unit();X=F.cross(up).unit();Y=X.cross(F).unit();F=F*(H*shot.lens/36);
+ if(photoMode){
+  if(photoMode==4)loadRig();
+  float cx,cy;ifstream lens("lens.txt");
+  if(!(lens>>X.x>>X.y>>X.z>>Y.x>>Y.y>>Y.z>>cx>>cy))throw runtime_error("missing lens calibration");
+  F=F+X*((540-cx)*W/1080)+Y*((cy-720)*H/1440);
+  jx=jy=0;
+ }
  int size=W*H;vector<Pixel> buf(size);vector<float> tmp(size);vector<V> diffuse(size);vector<V> col(size);
  #pragma omp parallel for schedule(dynamic,4)
  for(int y=0;y<H;y++)for(int x=0;x<W;x++){
   int i=y*W+x;V d=dir(x+.5f+jx,y+.5f+jy);Ray r=cast(eye,d);Pixel &p=buf[i];p.z=r.f;p.a=1;p.id=-1;
   if(r.geom!=~0u){
    p.id=ids[r.prim];p.n=normal(r);int k=mats[p.id].tex;
-   if(k!=11&&k!=6&&k!=7&&k!=10&&k!=8)p.a=ambient(eye+d*r.f,p.n,i+19727u,p.bounce);
+   if(k!=11&&k!=6&&k!=7&&k!=10&&k!=8)p.a=(photoMode==4?studioVisibility:ambient)(eye+d*r.f,p.n,i+19727u,p.bounce);
   }
  }
  for(int j=0;j<4;j++){
@@ -558,12 +566,12 @@ void frame(int f,const char* path){
    V d=dir(x+jx+(aa?(.125f+.25f*j):.5f),y+jy+(aa?(.125f+.25f*((j*3+1)%4)):.5f));
    Ray r=cast(eye,d);float a=p.a;
    if(r.geom!=~0u&&ids[r.prim]!=p.id)a=.68f;
-   c=c+shade(r,a);
+   c=c+(photoMode==4?studioShade(r,a):shade(r,a));
   }
   col[i]=c/float(samples);
   if(p.id>=0){
    M m=mats[p.id];
-   col[i]=col[i]+p.bounce*m.col*((1-sat(m.spec))*.54f);
+   col[i]=col[i]+p.bounce*m.col*((1-sat(m.spec))*(photoMode==4?.19f:.54f));
   }
  }
  vector<V> glow(size),scratch(size);vector<unsigned char> out(size*3);
@@ -586,9 +594,9 @@ void frame(int f,const char* path){
  }
  #pragma omp parallel for
  for(int i=0;i<size;i++){
-  int x=i%W,y=i/W;float v=1-.107f*(sq(2.f*x/W-1)+sq(2.f*y/H-1));
+  int x=i%W,y=i/W;float v=1-(photoMode==4?.043f:.107f)*(sq(2.f*x/W-1)+sq(2.f*y/H-1));
   V scatter=(glow[i]*.104f+tight[i]*.102f)*V{1.08f,1.01f,.96f};
-  V c=(col[i]+scatter)*v;
+  V c=(col[i]+scatter*(photoMode==4?.36f:1.f))*v;
   if(x>0&&y>0&&x<W-1&&y<H-1){
     V surround=(col[i-W]+col[i+W]+col[i+1]+col[i-1])*.25f;
     float l=col[i].x;float dif=fabsf(l-surround.x);
@@ -596,14 +604,14 @@ void frame(int f,const char* path){
   }
   float tone=film(luminance(c));
   float grain=(randf(i+f*size)-.5f)*(.61f+4.46f*tone*(1-tone));
-  for(int j=0;j<3;j++)out[3*i+j]=(unsigned char)clamp(film((&c.x)[j])*251+4.5f+grain,.0f,255.f);
+  for(int j=0;j<3;j++)out[3*i+j]=(unsigned char)clamp((photoMode==4?studioTone:film)((&c.x)[j])*251+4.5f+grain,.0f,255.f);
  }
  FILE* fp=fopen(path,"wb");fprintf(fp,"P6\n%d %d\n255\n",W,H);fwrite(out.data(),1,out.size(),fp);fclose(fp);
  rtcReleaseScene(scene);fprintf(stderr,"%d  %.2fs\n",f,omp_get_wtime()-start);
 }
 int main(int argc,char** argv){
  if(argc<4||atoi(argv[1])<64||atoi(argv[1])>8192||atoi(argv[2])<1||atoi(argv[2])>4096)return 64;
- load();device=rtcNewDevice("threads=8");W=atoi(argv[1]);H=W*16/9;ns=atoi(argv[2]);
+ load();device=rtcNewDevice("threads=8");W=atoi(argv[1]);H=photoMode?W*4/3:W*16/9;ns=atoi(argv[2]);
  for(int j=3;j<argc;j++){
  int a=atoi(argv[j]),b=a;sscanf(argv[j],"%d-%d",&a,&b);
  if(a<0||b>359||b<a)return 64;

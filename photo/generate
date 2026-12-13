@@ -1,0 +1,5 @@
+#!/bin/bash
+set -eu
+mkdir -p frames
+cp "${1:-blue}.rig" rig.txt
+blender -b -t 8 --python-exit-code 1 --python-expr "import sys,os; sys.path.insert(0, os.getcwd())" -P "${1:-blue}.py"
