@@ -1,3 +1,7 @@
+# Opus Renderer V7
+
+[Render the V7 kitchen study](v7/README.md). This experimental still renderer has its own entry point. The V6 workflow below remains available.
+
 # Opus Renderer V6
 
 [Reproduce the Story endpoints, material tests and optional dome](photo/README.md). Use V6 for the original kitchen's stills. Keep V5 as the comparison baseline for other rooms. The standard animation workflow remains unchanged.

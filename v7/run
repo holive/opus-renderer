@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+src=$(cd "$(dirname "$0")" && pwd)
+hdri=$(realpath "${HDRI:-/usr/share/blender/datafiles/studiolights/world/courtyard.exr}")
+oak=""
+if [[ -n "${1:-}" ]]; then oak=$(realpath "$1"); fi
+mkdir -p "$src/../lab"
+cd "$src/../lab"
+export OMP_NUM_THREADS=${OMP_NUM_THREADS:-9}
+blender -b -t 4 --python-exit-code 1 -P "$src/../photo/dome_convert.py" -- "$hdri" env.pfm
+if [[ -n "$oak" ]]; then
+    unset OPUS_NO_WOOD
+    python3 "$src/material.py" "$oak"
+else
+    export OPUS_NO_WOOD=1
+    echo 'Using procedural oak'
+fi
+blender -b -t 6 --python-exit-code 1 -P "$src/scene.py"
+g++ "$src/main.cpp" -std=c++17 -O3 -ffast-math -march=native -fopenmp -l:libembree4.so.4 -o pt
+render_frame(){
+    ./pt "${WIDTH:-$3}" "${SPP:-$4}" "$1" "$2.ppm" 2> "$2.log"
+    cat "$2.log"
+    ffmpeg -v error -y -i "$2.ppm" -vf scale=1080:1920:flags=lanczos -frames:v 1 -update 1 "$2.png"
+}
+render_frame 359 Kitchen-V7 2160 21
+render_frame 0 Opening-V7 1620 40
