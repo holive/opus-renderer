@@ -1,0 +1,12 @@
+/frames/
+/prints/
+/large/
+/render
+/shutter
+/*.log
+/*.ppm
+/*.mp4
+/Opus-Kitchen-V2.png
+*.blend[0-9]*
+__pycache__/
+.DS_Store
