@@ -1,1 +1,10 @@
-g++ render.cpp -o render -std=c++17 -march=native -O3 -ffast-math -fopenmp -l:libembree4.so.4
+#!/bin/bash
+set -eu
+flags=(-std=c++17 -march=native -O3 -ffast-math -fopenmp)
+g++ render.cpp -o render "${flags[@]}" -l:libembree4.so.4
+case "${OPUS_OFFLOAD:-}" in
+  nvptx-none|amdgcn-amdhsa) flags+=("-foffload=$OPUS_OFFLOAD");;
+  "") ;;
+  *) echo "Unsupported OPUS_OFFLOAD" >&2; exit 64;;
+esac
+g++ shutter.cpp -o shutter "${flags[@]}" -l:libembree4.so.4

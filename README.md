@@ -1,6 +1,6 @@
-# Opus Renderer V2
+# Opus Renderer V3
 
-Kitchen 02  ·  Opus Interiores
+Kitchen 03  ·  Opus Interiores
 
 Vertical Story   •   1080 × 1920   •   24 fps   •   15 seconds
 
@@ -8,7 +8,7 @@ The Blender project contains the geometry, camera and animation. The finished
 film uses a separate C++17 CPU renderer. Blender's Render Animation command
 uses its internal renderer and will give different materials and lighting.
 
-<img src="docs/kitchen.png" width="320" alt="Completed kitchen with illuminated oak cabinetry, glass doors and sage backsplash">
+<img src="docs/kitchen-v3.png" width="320" alt="Completed kitchen with illuminated oak cabinetry, glass doors and sage backsplash">
 
 ## Render the film
 Use a Linux x86-64 machine with g++, OpenMP, Embree 4 (libembree4.so.4),
@@ -16,12 +16,21 @@ FFmpeg with libx264 and AAC, and Python 3 with Pillow. Allow about 3 GB
 of working disk space. From the repository root run
 
     bash start.sh
-    python3 encode.py
 
-The first command builds the renderer and shutter pass and creates PPMs.
-The second writes Opus-Kitchen-V2.mp4 and the matching Opus-Kitchen-V2.png
+This builds both programs and writes Opus-Kitchen-V3.mp4 and the matching Opus-Kitchen-V3.png
 before the closing push-in. The WAV and binary scene are included. No
 photographs or network assets are needed to render the film.
+
+## Compare the result
+
+[Renderer changes, benchmark and attribution](docs/techniques.md) · [V2 frame](docs/kitchen.png) · [V3 frame](docs/kitchen-v3.png)
+
+With NumPy and Pillow installed, run the tests from the repository root after building. The comparison command accepts your own aligned reference still.
+
+    python3 test_pipeline.py
+    python3 compare.py /path/to/reference.webp docs/kitchen-v3.png
+
+The script defaults to the V2 frame as the baseline. It prints a region breakdown and writes metrics.json. The reference photo stays local. Use the completed view before the closing crop.
 
 ## Edit the scene
 scene.py generates the scene, animation and renderer cache. To change the

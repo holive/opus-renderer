@@ -7,6 +7,10 @@
 /*.ppm
 /*.mp4
 /Opus-Kitchen-V2.png
+/Opus-Kitchen-V3.png
+/metrics.json
 *.blend[0-9]*
 __pycache__/
 .DS_Store
+/checks/
+/Opus-V3-Reference.png

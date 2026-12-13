@@ -107,6 +107,7 @@ V env(V p,V d){
  }
  return V{.36,.287,.233}*(.58f+d.z*.34f);
 }
+#include "optics.hpp"
 float grain(float a,float b){
  float q=noise(a*2,b*9);float v=b+.009f*q+.0023f*noise(a*5,b*20);
  return .182f*noise(a*3,v*37)+.114f*noise(a*7,v*150)+.116f*noise(a*15,v*411)+.087f*noise(a*.81f,b*9)+.029f*sinf(v*690+noise(a*1.3,v*12)*7)+.073f*noise(130*a,740*b);
@@ -130,11 +131,18 @@ V basecolor(M m,V p,V n){
    float plank=floorf(y/.188f);
    a=x+plank*8.631f;b=y+z;
    float ripple=noise(a*.92f,b*6);
+   // Change grain phase between the physical boards, with faint end bevels
+   // derived from the gaps between planks in the exported scene.
+   float streak=noise(a*.7f,b*108);
+   b+=.0023f*streak;
    float v=.816f*grain(a,b+.006f*ripple)+.071f*noise(a*1.4f,b*31)+.123f*noise(a*1.6f,b*4)+.054f*noise(a*.54f,b*17)+.074f*ripple;
-   float seam=sm((fabsf(frac(y/.188f)-.5f)-.4905f)*112);
+   float seam=sm((fabsf(frac(y/.188f)-.5f)-.492f)*157);
+   v+=.068f*noise(a*.81f,b*26)+.046f*noise(a*2,b*96);
+   float pore=sm((.068f-fabsf(noise(a*5,b*95)))*13);
+   v-=.045f*pore;v+=.094f*streak+.05f*noise(a*34,b*396);
    v+=.051f*noise(a*17,b*42)+.06f*noise(a*6,b*139)+.063f*noise(a*.9f,b*1.3f);
    V C=c*V{.743f,.891f,1.176f};
-   return C*V{1+v*.91f,1+v,1+v*1.04f}*(1-.146f*seam);
+   return C*V{1+v*.91f,1+v,1+v*1.04f}*(1-.433f*seam);
   }
   float v=grain(a,b)*1.89f+.171f*noise(a*1.48f,b*9.3f);return c*V{1+v*.86f,1+v,1+v*1.23f};
  }
@@ -223,7 +231,7 @@ V shade(Ray r,float ao,int depth=0){
  float nv=sat(-d.dot(n));
  V reflected=d+n*(2*nv);
  if(k==6||k==7){
-  float f=.032f+.88f*powf(1-nv,5);
+  float f=fresnel(.04f,nv);
   V through={.27,.148,.069};
   if(depth<7){
    V dir=d;
@@ -242,7 +250,7 @@ V shade(Ray r,float ao,int depth=0){
   V ref=env(p,reflected);
   if(k==7){
    float a=sat(1-nv);
-   f=.023f+.853f*powf(a,4.f);
+   f=fresnel(.039f,nv);
    float streak=expf(-sq((reflected.x-.865f)*36))+expf(-sq((reflected.x+.469f)*42));
    if(p.z<2.07f)streak+=2.93f*expf(-sq((reflected.x-.13f)*12));
    ref=ref*.66f+one*(streak*1.05f);
@@ -253,19 +261,22 @@ V shade(Ray r,float ao,int depth=0){
      if(p.z>2.095f&&p.z<2.232f)ref=ref+warm*(.096f+1.218f*disp);
      if(p.z>2.238f)ref=ref+warm*disp*8.6f*expf(-sq((reflected.z-.33f)*57));
    }
-   through=through*(.996f-.113f*a);
+   // Thin glass wall with a longer optical path at grazing angles.
+   float path=1/sqrtf(max(.02f,1-(1-nv*nv)/2.25f));
+   through=through*V{expf(-.018f*path),expf(-.011f*path),expf(-.012f*path)};
+   ref=ref*.568f+windowReflection(p,reflected,.013f)*1.6f;
   }
   if(k==6){
    float q=(p.x+1.66f)*493.3f;
-   f=.026f+.006f*sq(sinf(q))+.14f*powf(1-nv,4);
+   f=fresnel(.038f,nv)+.002f*sq(sinf(q));
    V reflectedLight=env(p,reflected)*.47f;
    if(depth==0){
     Ray mirror=cast(p+n*.00045f,reflected);
     if(mirror.geom!=~0u)reflectedLight=shade(mirror,.81f,2);
     if(mirror.geom!=~0u&&mats[ids[mirror.prim]].tex==8)reflectedLight=reflectedLight*4.75f;
    }
-   float wash=.0044f+.012f*sm((p.x+1.16f)*2)*sm((2.17f-p.z)*2.22f);
-   return through*V{.938f,.932f,.949f}+reflectedLight*(f*1.18f)+V{1,.91f,.84f}*(wash+.00085f*cosf(q));
+   float wash=.0019f+.0065f*sm((p.x+1.16f)*2)*sm((2.17f-p.z)*2.22f);
+   return through*V{.995f,.97f,.95f}*(1-f)+reflectedLight*f+V{1,.91f,.84f}*(wash+.00085f*cosf(q));
   }
   return through*(1-f)+ref*f;
  }
@@ -286,38 +297,42 @@ V shade(Ray r,float ao,int depth=0){
   col=col+V{.79f,.945f,1.13f}*(front*opening*ao*(.128f*lower+.12f*bright*top+.064f*expf(-sq((1.768f-p.z)*3.45f))));
   col=col*(1-.149f*expf(-sq((2.724f-p.z)*4.28f)));
  }
- if(k==0&&m.col.x<.015f&&p.z<.121f)col=col+V{.09f,.097f,.106f}*sm((p.x+1.39f)*.389f)+V{.006f,.005f,.003f};
+ if(k==0&&m.col.x>.83f&&m.spec<.035f&&p.z>1.48f&&p.x>-.48f&&p.x<1.36f){
+   float sill=sm((1.98f-p.z)*2.39f);
+   col=col*V{.939f,.968f,.997f}+cool*(.069f*sill);
+ }
+ if(k==0&&m.col.x<.015f&&p.z<.121f)col=col+V{.053f,.057f,.065f}*sm((p.x+1.39f)*.389f)+V{.006f,.005f,.003f};
  if(k==2&&p.x<-1.63f)col=col*V{1.08f,1.11f,1.2f};
  if(k==2&&p.z>1.68f&&p.x<-1.66f)col=col*.735f;
  if(k==3&&p.z>2.63f)col=col*.744f;
  if(k==3&&p.z>.916f&&p.z<1.42f)col=col*V{1.101f,1.291f,1.53f};
  if(k==3&&p.y>-.175f&&p.x>-.27f&&p.x<.23f&&p.z>.918f&&p.z<1.4f){
    float shade=sm((p.z-.962f)*5.43f);
-   col=col*V{1.49f,1.47f,1.68f}*(1+.32f*(1-shade)+.52f*noise(p.x*2,p.z*12)+.27f*noise(p.x*4,p.z*53));
+   col=col*V{1.355f,1.479f,1.904f}*(1+.32f*(1-shade)+.52f*noise(p.x*2,p.z*12)+.27f*noise(p.x*4,p.z*53));
   }
  if(k==5){
-   col=col*V{1.485f,1.47f,1.599f};
+   col=col*V{1.475f,1.523f,1.72f};
    float h=sm((p.x+1.41f)*.71f);
    col=col*mix(V{1.1f,1.054f,1.06f},V{.878f,.84f,.825f},h);
   }
- if(k==9&&p.x>.42f&&p.z<.85f)col=col*2.61f;
+ if(k==9&&p.x>.42f&&p.z<.85f)col=col*V{3.43f,3.91f,4.1f};
  if(k==9&&p.x<-1.67f&&p.z>.88f&&p.z<1.28f)col=col*1.22f;
  if(k==0&&p.x>.31f&&p.x<1.26f&&p.z>.933f&&p.z<.982f&&m.spec>.137f&&m.spec<.15f)col=col+cool*.34f*sat(n.z)*sm((p.z-.955f)*109);
  if(k==0&&m.spec>.149f&&p.z>2.02f&&p.z<2.101f&&p.y>-.381f)col=col+V{.059f,.025f,.008f}*disp;
  if(k==3&&p.z>2.56f&&p.z<2.65f&&p.x> -1.66f&&p.x<-.49f)col=col*.343f;
  if(k==2&&p.y>-.051f&&p.z>1.50f&&p.z<2.66f&&p.x>-1.66f&&p.x<-.49f)col=col*(.84f+.27f*sm((p.z-2.418f)*7)+.25f*sm((p.z-1.851f)*7)*sm((2.085f-p.z)*28));
- if(k==9&&p.x>-.1f&&p.z>1.51f)col=col*.47f;
+ if(k==9&&p.x>-.1f&&p.z>1.51f)col=col*.42f;
  if(k==0&&m.spec>.11f&&m.col.x>.4f&&p.x<-.8f&&p.z<.87f)col=col*.495f;
  if(k==0&&m.spec>.11f&&m.col.x>.4f&&p.x>-.8f&&p.z<.9f)col=col*V{1.324f,1.51f,1.74f};
  if(k==0&&m.spec>.11f&&m.col.x>.4f&&p.z<.9f)col=col*V{1.48f,1.65f,2.f};
  if(m.spec>.001){
   float spec=m.spec+(1-m.spec)*(k==12?.16f:.26f)*powf(1-nv,5);
   V ref=env(p,reflected);
-  if(depth<1&&(m.spec>=.09f||k==12)){
+  if(depth<1&&m.spec>=.09f&&k!=12){
    Ray a=cast(p+n*.00031f,reflected);
    if(a.geom!=~0u){
     V q=shade(a,.77f,depth+1);
-    ref=k==12?mix(ref*.52f,q,.21f):q;
+    ref=q;
    }
   }
   if(k==12){
@@ -327,13 +342,17 @@ V shade(Ray r,float ao,int depth=0){
    col=col*mix(V{1,1,1},V{.921f,.895f,.77f},sm((-p.y-1.52f)*.96f));
    ref=windowReflection(p,reflected,.167f)*.59f;
    spec*=.59f;
+   float nearWindow=sm((p.x-.3f*p.y+.31f)*.51f);
+   col=col*V{1.006f,1.018f,1.011f}*(1-.197f*nearWindow);
+   ref=ref+cool*.27f*nearWindow;
    col=col+V{.906f,.968f,1.09f}*(broad*.177f);
   }
   else if(k==4){
    ref=ref*V{1.06f,1.05f,.99f};
    spec*=n.z>.55f?.737f:.23f;
    if(n.z<.55f)ref=ref*.123f+windowReflection(p,reflected,.018f)*.243f;
-   else ref=ref*1.37f;
+   else ref=ref*1.72f;
+   if(n.z<.45f)ref=ref+windowReflection(p,reflected,.064f)*1.2f;
   }
   else if(k==5){
    V pane=windowReflection(p,reflected,.006f);
@@ -349,6 +368,9 @@ V shade(Ray r,float ao,int depth=0){
     spec*=.28f;
     if(p.x>.42f&&p.z<.85f)spec*=1.34f;
     if(p.z<.12f)spec*=.59f;
+   float nearWindow=sm((p.x-.3f*p.y+.31f)*.51f);
+   col=col*V{1.006f,1.018f,1.011f}*(1-.197f*nearWindow);
+   ref=ref+cool*.27f*nearWindow;
   }
   else if(m.spec<.05f)spec*=.23f;
   else spec*=.58f;
@@ -357,6 +379,9 @@ V shade(Ray r,float ao,int depth=0){
     if(m.spec>.7f)ref=ref+one*(1.87f*expf(-sq((reflected.x-.845f)*12))+1.8f*expf(-sq((reflected.x+.841f)*18)));
   }
   if(k==9){
+    float rough=m.spec>.7f?.028f:.093f;
+    if(depth==0)ref=mix(ref,polishedReflection(p,reflected,ref,rough),.34f);
+    spec=mix(spec,fresnel(m.spec,nv),.43f);
     ref=ref+windowReflection(p,reflected,.055f)*(p.x>-1.67f?.73f:.04f);
     if(m.spec>.70f)ref=ref*(.55f+1.26f*sat((reflected.z-.2f)*2.71f)+1.93f*expf(-sq((reflected.x-.384f)*6.8f)));
     if(p.x>.29f&&p.z>1.503f)ref=ref*(.54f+.31f*sm((p.x-.53f)*2.34f));
@@ -368,10 +393,18 @@ V shade(Ray r,float ao,int depth=0){
     float outside=sm((p.x-.18f)*1.62f);
     float x=p.x+.028f*noise(p.x*22,p.z*6)+.014f*noise(p.x*62,p.z*12);
     float mullion=sm((.183f-fabsf(frac(x*1.44f)-.49f))*19);
-    ref=ref*mix(1.f,.27f,outside*mullion);
+    ref=ref*mix(1.f,.12f,outside*mullion);
     float glint=sm((.063f-fabsf(frac(x*14.2857f)-.247f))*16);
     ref=ref+cool*(glint*sm((p.x+1.25f)*1.6f)*8.27f);
     float horizon=sm((p.x-.238f)*.93f);
+    float bevel=sm((fabsf(frac(x/.07f+23.7142857f)-.5f)-.375f)*8);
+    float facets=sm((noise(x*16,p.z*6)+.16f)*2.8f);
+    ref=ref+cool*(facets*bevel*outside*6.7f);
+    // Glaze ripples break up broad reflected panes, especially at tile perimeters.
+    float distortion=noise(p.x*49.f,p.z*27.f)+.38f*noise(p.x*104,p.z*74);
+    ref=ref*(1+outside*.64f*distortion);
+    ref=ref+cool*(outside*sm((p.x-.34f)*1.83f)*1.12f);
+    ref=ref*mix(one,V{.713f,.864f,1.01f},outside);
     ref=ref+cool*(horizon*sm((x+noise(p.x*31,p.z*10)*.071f-.44f)*8)*(1-mullion)*3.2f);
     ref=ref*mix(1.f,.71f,sm((-p.x+.198f)*5)*sm((p.x+.94f)*2.81f));
     ref=ref*mix(1.f,.79f+.21f*sm((ao-.19f)*1.56f),sm((p.x+.7f)*6)*sm((.32f-p.x)*6));
@@ -385,14 +418,17 @@ V shade(Ray r,float ao,int depth=0){
     spec=.63f;
   }
   if(k==0&&m.spec>.14f&&m.col.x<.05f){
+    if(p.z>.945f&&p.z<.997f&&p.x>.29f&&p.x<1.24f)ref=ref*1.65f;
     if(p.x>.315f&&p.x<1.246f&&p.z>.92f&&p.z<1.f)col=col+cool*.057f*sm(n.z+.04f);
     if(p.z<.925f&&p.z>.916f&&p.x>-1.32f&&p.x<-.85f)col=col*.4f;
     if(p.z<.86f&&p.x>.39f){
       float strip=sm((p.x-.774f)*5.2f);
-      if(p.z>.68f)ref=ref*.225f+cool*strip*1.69f;
+      if(p.z>.68f)ref=ref*.16f+cool*sm((p.x-.732f)*75)*2.62f;
       if(p.z<.64f){
-        float lightBand=sm((p.z-.489f)*66);
-        ref=ref*.47f+cool*(lightBand*2.49f+strip*.18f)+V{.96f,.87f,.83f}*(.655f*sm((p.z-.205f)*7.43f)*sm((.452f-p.z)*35));
+        float lightBand=sm((p.z-.486f-.031f*(p.x-.5f))*180);
+        float room=sm((p.x-.74f)*74);
+        ref=ref*(.34f+.77f*room)+windowReflection(p,reflected,.04f)*.51f;
+        ref=ref*.47f+cool*(lightBand*(.267f+5.08f*room)+strip*.11f)+V{.96f,.87f,.83f}*((.25f+.52f*sm((p.x-.5f)*2.32f))*sm((.452f-.081f*(p.x-.5f)-p.z)*84));
       }
       spec*=1.27f;
     }
@@ -405,20 +441,33 @@ V shade(Ray r,float ao,int depth=0){
     if(p.z>.924f&&p.z<1.f&&p.x>.33f)ref=ref+one*(sq(1-nv)*.81f);
   }
   if(k==0&&m.spec>.019f&&m.spec<.04f&&m.col.x>.82f)ref=windowReflection(p,reflected,.211f)*1.83f;
-  col=mix(col,ref*(.48f+.52f*ao),spec);
+  if(k==4||k==5||k==9||k==12){
+    float r=k==12?.47f:k==4?.21f:k==5?.16f:.26f;
+    col=col+cool*(ao*windowBRDF(p,n,d*(-1),r,k==9?m.spec:.043f)*(k==9?.59f:.32f));
+   }
+   col=mix(col,ref*(.48f+.52f*ao),sat(spec));
  }
- if(k==4&&p.z<.917f&&p.z>.865f&&n.z<.45f)col=col+V{.015f,.016f,.017f}*sm((p.x+1.55f)*.34f);
+ if(k==4&&p.z<.917f&&p.z>.865f&&n.z<.45f)col=col+V{.041f,.046f,.052f}*sm((p.x+1.55f)*.34f);
  if(k==9&&p.z>.914f&&p.z<1.45f&&p.x<-1.65f)col=col*V{.78f,.69f,.603f};
  if(k==0&&m.spec>.11f&&m.spec<.13f&&p.x<-1.77f&&p.z>.87f&&p.z<1.2f)col=col*2.48f;
  if(k==0&&m.spec>.11f&&m.spec<.13f&&p.x>-.28f&&p.z<.87f)col=col*1.16f;
  if(k==9&&p.x<-.845f&&p.x>-1.36f&&p.z>.9f&&p.z<.917f)col=col*1.524f;
+ if(k==2&&p.y>-.055f&&p.z>1.5f)col=col*V{1.065f,1.11f,1.068f};
+ if(k==2&&p.z>2.61f)col=col*.74f;
+ if(k==3&&p.z>2.65f)col=col*.68f;
+ if(k==4&&p.y>-.045f&&p.z>.915f)col=col*.71f;
  if(p.x>3.6f)col=mix(col,cool*2.24f,.62f);
+ if(k==9&&p.z>.929f&&p.z<.99f&&p.x>.31f)col=col*1.29f;
+ if(k==3&&p.y<-.14f&&p.z>.92f&&p.z<.973f)col=col*V{1.14f,1.43f,1.67f};
  return col;
 }
-struct Pixel{V n;float z,a;int id;};
+struct Pixel{V n,bounce;float z,a;int id;};
 int W,H,ns;V eye,F,X,Y;
 V dir(float x,float y){return (F+X*(x-W*.5f)+Y*(H*.5f-y)).unit();}
-float ambient(V p,V n,U seed){
+float ambient(V p,V n,U seed,V& bounce){
+ // Estimate a single diffuse bounce with the same cosine-weighted
+ // visibility rays as AO, excluding glass, drawn lines and the sky.
+ V energy={};
  V a=n.cross(abs(n.z)>.9f?V{1,0,0}:up).unit(),b=n.cross(a);
  float rot=randf(seed)*6.2831853f;float ox=cosf(rot),oy=sinf(rot),occ=0;
  float start=randf(seed+15973u);
@@ -429,9 +478,21 @@ float ambient(V p,V n,U seed){
   Ray hit=cast(p+n*.00035f,d,.829f);
   if(hit.geom!=~0u){
    int k=mats[ids[hit.prim]].tex;
-   if(k!=6&&k!=7&&k!=11)occ+=1/(1+hit.f*2.92f);
+   if(k!=6&&k!=7&&k!=11){
+    float fall=1/(1+hit.f*2.92f);
+    occ+=fall;
+    M m=mats[ids[hit.prim]];
+    if(k==8)energy=energy+warm*(fall*light*1.4f);
+    else if(k!=10){
+     V q=hit.o+hit.d*hit.f;
+     float sky=.26f+.45f*sat(.57f+normal(hit).x*.55f)+.23f*sm((q.x+.81f)*.5f);
+     V illumination=mix(warm,cool,sky);
+     energy=energy+m.col*illumination*(fall*(1-m.spec)*sky);
+    }
+   }
   }
  }
+ bounce=energy/float(ns);
  float vis=sq(1-.983f*occ/ns);
  if(p.y>-.027f&&p.y<-.017f&&p.z>1.04f&&p.z<1.495f&&p.x<.42f&&p.x>-.64f){
   float obsc=0;
@@ -460,30 +521,31 @@ float film(float x){
  return sat(powf(y,.4545f));
 }
 void frame(int f,const char* path){
- double start=omp_get_wtime();build(f);auto shot=cam[f];
+ double start=omp_get_wtime();build(f);auto shot=cam[f];float jx=jitter(f,2),jy=jitter(f,3);
  eye=shot.pos;F=(shot.aim-eye).unit();X=F.cross(up).unit();Y=X.cross(F).unit();F=F*(H*shot.lens/36);
- int size=W*H;vector<Pixel> buf(size);vector<float> tmp(size);vector<V> col(size);
+ int size=W*H;vector<Pixel> buf(size);vector<float> tmp(size);vector<V> diffuse(size);vector<V> col(size);
  #pragma omp parallel for schedule(dynamic,4)
  for(int y=0;y<H;y++)for(int x=0;x<W;x++){
-  int i=y*W+x;V d=dir(x+.5f,y+.5f);Ray r=cast(eye,d);Pixel &p=buf[i];p.z=r.f;p.a=1;p.id=-1;
+  int i=y*W+x;V d=dir(x+.5f+jx,y+.5f+jy);Ray r=cast(eye,d);Pixel &p=buf[i];p.z=r.f;p.a=1;p.id=-1;
   if(r.geom!=~0u){
    p.id=ids[r.prim];p.n=normal(r);int k=mats[p.id].tex;
-   if(k!=11&&k!=6&&k!=7&&k!=10&&k!=8)p.a=ambient(eye+d*r.f,p.n,i+19727u);
+   if(k!=11&&k!=6&&k!=7&&k!=10&&k!=8)p.a=ambient(eye+d*r.f,p.n,i+19727u,p.bounce);
   }
  }
  for(int j=0;j<4;j++){
   int stride=(j&1)?W:1,rad=j<2?3:5;
   #pragma omp parallel for
   for(int y=0;y<H;y++)for(int x=0;x<W;x++){
-   int i=y*W+x;auto &p=buf[i];float sum=0,w=0;int step=1;
+   int i=y*W+x;auto &p=buf[i];float sum=0,w=0;V spill={};int step=1;
    for(int s=-rad;s<=rad;s+=step){
-    int k=i+stride*s;if(k<0||k>=size)continue;
+    int k=i+stride*s;if(k<0||k>=size||(!(j&1)&&(x+s<0||x+s>=W)))continue;
     auto &q=buf[k];float diff=abs(q.z-p.z)/(.006f+p.z*.0049f);
     float weight=sat((q.n.dot(p.n)-.72f)*3.572f)/(1+.12f*s*s+diff*diff);
-    sum+=weight*((j&1)?tmp[k]:q.a);w+=weight;
+    spill=spill+((j&1)?diffuse[k]:q.bounce)*weight;sum+=weight*((j&1)?tmp[k]:q.a);w+=weight;
    }
    float v=w>.001?sum/w:p.a;
-   if(j&1)p.a=v;else tmp[i]=v;
+   V fill=w>.001?spill/w:V{};
+   if(j&1){p.a=v;p.bounce=fill;}else{tmp[i]=v;diffuse[i]=fill;}
   }
  }
  #pragma omp parallel for schedule(dynamic,4)
@@ -493,16 +555,21 @@ void frame(int f,const char* path){
   bool aa=(p.id>=0&&(mats[p.id].tex==6||mats[p.id].tex==7||mats[p.id].tex==5||mats[p.id].tex==4))||edge(i-1)||edge(i+1)||edge(i-W)||edge(i+W);
   int samples=aa?4:1;V c={};
   for(int j=0;j<samples;j++){
-   V d=dir(x+(aa?(.125f+.25f*j):.5f),y+(aa?(.125f+.25f*((j*3+1)%4)):.5f));
+   V d=dir(x+jx+(aa?(.125f+.25f*j):.5f),y+jy+(aa?(.125f+.25f*((j*3+1)%4)):.5f));
    Ray r=cast(eye,d);float a=p.a;
    if(r.geom!=~0u&&ids[r.prim]!=p.id)a=.68f;
    c=c+shade(r,a);
   }
   col[i]=c/float(samples);
+  if(p.id>=0){
+   M m=mats[p.id];
+   col[i]=col[i]+p.bounce*m.col*((1-sat(m.spec))*.54f);
+  }
  }
  vector<V> glow(size),scratch(size);vector<unsigned char> out(size*3);
  #pragma omp parallel for
- for(int i=0;i<size;i++)glow[i]=col[i]*sat((col[i].x-1.025f)*.9f);
+ for(int i=0;i<size;i++)glow[i]=col[i]*sm((luminance(col[i])-.725f)*1.09f);
+ vector<V> tight;
  for(int j=0;j<4;j++){
   int r=int(W*(j<2?.005f:.017f));bool v=j%2;
   #pragma omp parallel for
@@ -515,27 +582,31 @@ void frame(int f,const char* path){
     if(a>=0)scratch[init+a*stride]=sum/(2*r+1.f);
    }
   }
-  swap(scratch,glow);
+  swap(scratch,glow);if(j==1)tight=glow;
  }
  #pragma omp parallel for
  for(int i=0;i<size;i++){
   int x=i%W,y=i/W;float v=1-.107f*(sq(2.f*x/W-1)+sq(2.f*y/H-1));
-  V c=(col[i]+glow[i]*.141f)*v;
+  V scatter=(glow[i]*.104f+tight[i]*.102f)*V{1.08f,1.01f,.96f};
+  V c=(col[i]+scatter)*v;
   if(x>0&&y>0&&x<W-1&&y<H-1){
     V surround=(col[i-W]+col[i+W]+col[i+1]+col[i-1])*.25f;
     float l=col[i].x;float dif=fabsf(l-surround.x);
     c=mix(c,surround*v,.145f+.139f*sm(dif*3.7f));
   }
-  float grain=(randf(i+f*size)-.5f)*1.9f;
+  float tone=film(luminance(c));
+  float grain=(randf(i+f*size)-.5f)*(.61f+4.46f*tone*(1-tone));
   for(int j=0;j<3;j++)out[3*i+j]=(unsigned char)clamp(film((&c.x)[j])*251+4.5f+grain,.0f,255.f);
  }
  FILE* fp=fopen(path,"wb");fprintf(fp,"P6\n%d %d\n255\n",W,H);fwrite(out.data(),1,out.size(),fp);fclose(fp);
  rtcReleaseScene(scene);fprintf(stderr,"%d  %.2fs\n",f,omp_get_wtime()-start);
 }
 int main(int argc,char** argv){
+ if(argc<4||atoi(argv[1])<64||atoi(argv[1])>8192||atoi(argv[2])<1||atoi(argv[2])>4096)return 64;
  load();device=rtcNewDevice("threads=8");W=atoi(argv[1]);H=W*16/9;ns=atoi(argv[2]);
  for(int j=3;j<argc;j++){
  int a=atoi(argv[j]),b=a;sscanf(argv[j],"%d-%d",&a,&b);
+ if(a<0||b>359||b<a)return 64;
  for(int k=a;k<=b;k++){char path[128];sprintf(path,"frames/%03d.ppm",k);frame(k,path);}
  }
  return 0;
