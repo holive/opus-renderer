@@ -1,0 +1,1 @@
+g++ render.cpp -o render -std=c++17 -march=native -O3 -ffast-math -fopenmp -l:libembree4.so.4
