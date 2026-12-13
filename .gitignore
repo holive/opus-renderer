@@ -7,3 +7,5 @@
 /v1/k.bin
 /v1/Room.wav
 /v1/*.mp4
+/projects/
+/geometry/__pycache__/

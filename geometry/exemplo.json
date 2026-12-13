@@ -1,0 +1,11 @@
+{
+  "ambiente": "Cozinha 01",
+  "blend": "ambiente.blend",
+  "detalhe": "Bancada e cristaleira",
+  "materiais_vidro": ["Reeded glass"],
+  "referencias": [
+    {"tipo": "vista", "arquivo": "ref1.png", "camera": "CAM_REF_01"},
+    {"tipo": "vista", "arquivo": "ref2.png", "camera": "CAM_REF_02"},
+    {"tipo": "planta", "arquivo": "planta.png", "camera": "CAM_PLANTA_01"}
+  ]
+}

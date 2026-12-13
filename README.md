@@ -1,4 +1,18 @@
-# Opus Renderer
+# Opus 3D
+
+## 1 · Geometria no Blender
+
+[Instruções e exemplo](geometry/README.md) · [Prompt para uma sessão nova](geometry/Opus-Geometria.txt)
+
+> Use o módulo de geometria do repositório holive/opus-renderer, branch master. Leia geometry/Opus-Geometria.txt e reconstrua o ambiente destes anexos. Entregue a cena editável e a revisão em clay.
+
+O ponto de partida são renders ou fotos de vários ângulos do mesmo ambiente, com planta baixa opcional. Uma vista também é aceita. Cada perspectiva recebe uma câmera de conferência. A prancha de apresentação sempre mostra a frente, os dois lados e um detalhe construtivo.
+
+[![Exemplo da cozinha em clay](geometry/cozinha-clay.jpg)](geometry/README.md)
+
+## 2 · Opus Renderer
+
+O fluxo de vídeo abaixo é específico da cozinha original. Projetos novos passam primeiro pela revisão de geometria.
 
 **V1 is the default for the kitchen Story.** Run from the repository root on Linux.
 

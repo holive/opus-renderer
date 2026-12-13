@@ -1,0 +1,52 @@
+OPUS 3D  /  RECONSTRUÇÃO DE AMBIENTES NO BLENDER
+
+Reconstrua o ambiente das referências anexas em um único arquivo .blend editável. Execute a modelagem, confira as vistas e corrija o resultado. O objetivo é poder mudar de câmera sem desmontar a ilusão. Pare na aprovação da geometria em clay. Deixe materiais finais, iluminação fotográfica e animação para outra etapa.
+
+1. LEIA O CONJUNTO ANTES DE MODELAR
+
+Normalmente você receberá vários renders do mesmo projeto em perspectivas diferentes. Aceite também fotos, prints do Promob ou SketchUp, elevações, detalhes e planta baixa. Faça você mesmo o inventário dos anexos. Não exija que eu prepare nomes, metadados ou arquivos de configuração.
+
+Separe vistas gerais, planta, detalhes e inspirações de acabamento. Verifique se representam o mesmo ambiente, o mesmo lado e a mesma revisão. Não conte um recorte, um espelho ou uma mudança de acabamento como outro ponto de vista. Não misture duas propostas incompatíveis. Se eu não indicar a vista principal, escolha a que melhor mostra a distribuição dos volumes.
+
+Se houver só uma vista geral, diga uma vez qual ângulo adicional ajudaria e por quê. Por exemplo, “Uma vista pela direita ajudaria a confirmar a profundidade da torre. Vou seguir com o que temos.” Continue sem esperar. Se eu já disser que só tenho uma imagem, apenas registre as incertezas. Se houver várias vistas suficientes, comece sem pedir mais fotos.
+
+2. ESTABELEÇA A GEOMETRIA COMUM
+
+Identifique de cinco a dez pontos reconhecíveis em mais de uma vista, quando existirem. Use quinas, encontros da bancada, alinhamentos de portas, pilares e vãos. Faça um mapa simples dos elementos e registre em quais vistas aparecem. Um móvel visto duas vezes é um único objeto. Uma peça encoberta em uma vista continua existindo nas outras.
+
+Priorize medidas que eu confirmar e cotas legíveis da revisão correta. Com planta, valide unidade, orientação, escala e espessura de paredes. Confira vãos, posição dos módulos, profundidades e circulação em vista superior. Desenhe primeiro a base em XY. Use elevações e perspectivas para as alturas em Z. Verifique uma segunda cota independente se houver. Não tire uma medida exata de uma planta sem escala ou de um PDF redimensionado. Sem cotas, use uma dimensão plausível como hipótese e permita recalibrar a escala global.
+
+Se houver conflito estrutural relevante, apresente uma pergunta curta com as alternativas concretas. Continue nas partes seguras. Se não houver resposta, identifique a hipótese adotada e deixe a parte ambígua fácil de trocar. Não apresente estimativas como medidas de fabricação.
+
+3. AJUSTE UMA CÂMERA PARA CADA VISTA
+
+Crie CAM_REF_01, CAM_REF_02 e assim por diante. Preserve proporção, enquadramento e orientação de cada imagem. Identifique perspectiva comum, perspectiva corrigida e projeção ortográfica. Ajuste posição, rotação, lente ou escala ortográfica e deslocamento de lente separadamente para cada câmera. Use linhas de fuga e pontos compartilhados. Para plantas, crie CAM_PLANTA_01, CAM_PLANTA_02 etc. em projeção ortográfica superior. Ajuste o plano de corte para que teto e aéreos não escondam a planta relevante.
+
+Modele primeiro paredes, vãos, piso, teto e volumes de marcenaria. Compare esses volumes em TODAS as câmeras antes de detalhar. Se apenas uma vista divergir globalmente, confira sua câmera e seu recorte. Se a mesma peça divergir em várias vistas, confira a geometria. Preserve as câmeras calibradas durante a revisão. Se recalibrar uma, refaça a comparação correspondente.
+
+4. MODELE PARA MUDAR DE ÂNGULO
+
+Conte e preserve módulos, portas, gavetas, prateleiras, nichos, vazios e peças repetidas. Mantenha assimetrias e diferenças de largura. Distinga juntas de reflexos e sombras. Não redesenhe o projeto para deixá-lo mais regular.
+
+Use unidades métricas e organize objetos e coleções por ambiente e módulo. Modele volumes reais, espessuras, laterais, tamponamentos, rodapés, cavas, folgas, recuos, bordas de pedra, cubas, eletros e perfis que alterem a silhueta ou a sombra de contato. Separe portas, frentes, caixilhos e lâminas de vidro. Valide uma peça complexa de perto antes de repeti-la. Inclua objetos visíveis relevantes para escala e composição em coleções próprias.
+
+Complete o que estiver oculto com a solução plausível mais simples. Identifique o que foi inferido. Não use a foto como textura para fingir volume. Não deforme móveis, altere posições, troque peças ou esconda erros em função da câmera. Se as imagens mostrarem portas abertas e fechadas, represente os estados com a mesma folha e pivô, sem duplicar a marcenaria.
+
+5. REVISE EM CLAY
+
+Faça pelo menos duas rodadas de conferência, primeiro dos volumes e depois dos detalhes. Abra as prévias reais no Blender Workbench com cor fosca clara, iluminação neutra e oclusão de contato leve. Para cada vista, mostre referência, clay e sobreposição no mesmo recorte. Confira quinas, folgas, negativos, alinhamentos e junções. Corrija os maiores desvios, regenere as vistas afetadas e confira se a mudança preservou as demais. Se houver planta, confira também o corte superior.
+
+Prepare uma prancha com quatro vistas adicionais do MESMO modelo. Em cima, uma frontal ampla da composição principal, ocupando toda a largura. Embaixo, três quadros, da esquerda para a direita.
+
+• CAM_FRENTE — frontal nivelada, enquadramento 2:1, sem cortar extremos importantes.
+• CAM_ESQUERDA — câmera deslocada fisicamente para a esquerda.
+• CAM_DIREITA — câmera deslocada fisicamente para a direita.
+• CAM_DETALHE — close do encontro que mais revela qualidade ou dúvida construtiva, como bancada e cristaleira. Em outro ambiente, escolha o detalhe relevante e dê um título específico.
+
+Use enquadramento próximo de 4:3 nas três vistas inferiores. Confira peças flutuando, faces sobrepostas, frestas, fundos e profundidades. Para inspecionar a cristaleira, pode ocultar apenas as lâminas de vidro na prancha. Preserve os perfis e registre isso na legenda. As vistas novas testam a coerência do modelo. Só as referências originais permitem conferir a fidelidade às áreas visíveis.
+
+6. ENTREGUE
+
+Entregue o .blend com a câmera de referência principal ativa, o script de construção se usar bpy, a prancha de quatro vistas, as comparações de cada referência e uma nota curta das correções, medidas confirmadas e incertezas. Reabra o arquivo e confirme que as prévias correspondem à versão entregue.
+
+Se estiver no repositório holive/opus-renderer, siga geometry/README.md e prepare você mesmo o projeto.json. Use geometry/review.py para conferir a cena. Fora do repositório, reproduza o mesmo formato com os recursos disponíveis. Se não puder executar o Blender, entregue um script bpy reproduzível e diga o que ficou sem validação. Não apresente uma imagem gerada por IA como prova de modelagem.
