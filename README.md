@@ -1,6 +1,6 @@
-# Opus Renderer V5 stills
+# Opus Renderer V6
 
-See [the two real-room benchmarks](photo/README.md) for the static 3:4 workflow and results. The V5 still renderer adds two oak cuts, satin nickel and brushed steel finishes, and appliance glass. The original animation workflow follows below.
+[Reproduce the Story endpoints, material tests and optional dome](photo/README.md). Use V6 for the original kitchen's stills. Keep V5 as the comparison baseline for other rooms. The standard animation workflow remains unchanged.
 
 # Opus Renderer V3
 

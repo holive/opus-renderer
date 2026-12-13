@@ -1,0 +1,14 @@
+#!/bin/bash
+# Run from photo/ to reproduce the original Story endpoints.
+set -euo pipefail
+src=$(cd "$(dirname "$0")" && pwd)
+cd "$src"
+g++ ../render.cpp -o studio -std=c++17 -march=native -O3 -ffast-math -fopenmp -l:libembree4.so.4
+mkdir -p story
+cd story
+blender -b -t 8 --python-exit-code 1 -P "$src/story_v1.py"
+mv k.bin unmodified.bin
+bash "$src/story_frames"
+if [[ -n "${1:-}" ]]; then
+  ffmpeg -v error -y -i "$1" -vf "select='eq(n,0)+eq(n,359)'" -fps_mode vfr 1-%d.png
+fi

@@ -1,6 +1,8 @@
 // Material-driven still renderer. Studio rig data is in metres, scene linear RGB.
 const int photoMode=getenv("OPUS_PHOTO")?atoi(getenv("OPUS_PHOTO")):0;
-const bool studioMode=photoMode==4||photoMode==5;
+const bool studioMode=photoMode>=4&&photoMode<=6;
+const bool storyMode=studioMode&&getenv("OPUS_STORY")&&atoi(getenv("OPUS_STORY"))==1;
+const bool storyV6=storyMode&&photoMode==6;
 struct Rig {
  V key,ceiling,stripStart,stripEnd,stripColor,fill;
  float power,stripPower,skyYaw;
@@ -72,8 +74,11 @@ V studioSky(V r,float rough){
  return v+one*gaussian(r.z-.66f,.01f+rough*.33f)*1.18f;
 }
 #include "finishes.hpp"
+#include "transport.hpp"
+#include "surface.hpp"
 V studioShade(Ray h,float ao,int depth=0){
  V d=h.d;
+ if(dome.enabled()&&openSky(h))return dome.sample(d);
  if(h.geom==~0u)return studioSky(d,.16f);
  V p=h.o+d*h.f,n=normal(h);
  M m=mats[ids[h.prim]];int k=m.tex;
@@ -81,19 +86,33 @@ V studioShade(Ray h,float ao,int depth=0){
  float nv=sat(-d.dot(n));
  if(k==8)return m.col*(m.col.z<.56f?1.65f:4.03f);
  if(k==6||k==7){
+  if(photoMode==6){
+   if(depth>5)return studioSky(r,.19f)*.35f;
+   V outDir=k==7?(d-n*(.013f+.042f*sq(1-nv))).unit():d;
+   float thick=(k==7?.0038f:.0064f)/max(.42f,nv);
+   V through=studioShade(cast(p+outDir*thick,outDir),.84f,depth+1);
+   V specular=studioSky(r,.043f);
+   if(depth<2){
+    auto ray=cast(p+n*.0004f,r);
+    if(ray.geom!=~0u)specular=studioShade(ray,.83f,depth+1);
+   }
+   V transmission=mix(one,m.col,.56f);
+   if(k==6)transmission=transmission*mix(one,rig.stripColor*V{1,1.18f,.81f},sat(rig.stripPower*.152f));
+   return mix(through*transmission,domeReflection(p,n,r,specular,.87f),fresnel(.042f,nv));
+  }
   if(depth>3)return m.col*.42f;
   V transmit=studioShade(cast(p+d*.0061f,d),.69f,depth+1);
   V mirror=studioShade(cast(p+n*.00053f,r),.81f,depth+1);
   return mix(transmit*m.col*V{1.137f,1.05f,.662f},mirror,fresnel(.119f,nv));
  }
- Finish finish=photoMode==5?finishes[ids[h.prim]]:Finish::Base;
+ Finish finish=photoMode>=5?finishes[ids[h.prim]]:Finish::Base;
  V c=m.col;
  float fibre=0;
  if(k==1)c=c*(1+.029f*noise((p.x+p.y)*274,(p.z+p.y)*322)+.04f*noise(p.y*4,p.x*5+p.z*4));
  if(k==2||k==3){
   float a=p.z,b=abs(n.y)>abs(n.x)?p.x:p.y;
   if(k==3||abs(n.z)>.51f){a=p.x;b=p.y+p.z;}
-  if(photoMode==5){
+  if(photoMode>=5){
    Veneer cut=veneer(a,b,h.f/(sqrtf(F.len2())*max(.22f,nv)),finish);
    fibre=cut.fibre;
    c=c*(1+cut.tint);
@@ -115,7 +134,7 @@ V studioShade(Ray h,float ao,int depth=0){
  float inside=gaussian((p.x-rig.stripStart.x),.228f)*sm((p.y-rig.stripStart.y+.252f)*15);
  float strip=rig.stripPower*inside/(1+sq(proximity/.184f));
   strip*=1+.26f*sin(p.z*6.4f)+.11f*sin(p.z*14.2f);
- if(photoMode==5&&strip>.013f&&inside>.01f&&proximity>.015f&&(k==2||k==3||k==1)){
+ if(photoMode>=5&&strip>.013f&&inside>.01f&&proximity>.015f&&(k==2||k==3||k==1||photoMode==6)){
   V axis=rig.stripEnd-rig.stripStart;
   V to=rig.stripStart+axis*sat(axis.dot(p-rig.stripStart)/max(1.e-7f,axis.len2()))-p;
   if(to.dot(n)<0)strip*=.05f;
@@ -161,6 +180,11 @@ V studioShade(Ray h,float ao,int depth=0){
   diffuse=diffuse*1.35f+studioSky(r,.071f)*.267f;
  if(k==3&&n.y<-.72f)diffuse=diffuse*V{2.29f,1.84f,1.45f};
  if(finish==Finish::Oak||finish==Finish::RiftOak)diffuse=oakCoat(diffuse,p,n,r,nv,ao,fibre);
+ if(photoMode==6&&(finish==Finish::Oak||finish==Finish::RiftOak)){
+  // Preserve more of the warm substrate under the broad cool sheen.
+  float mu=sm(1-nv);
+  diffuse=diffuse*mix(V{1.022f,.982f,.947f},V{1.036f,1.004f,.975f},mu);
+ }
  if(finish==Finish::Ash){
   float face=sat(-n.y);
   diffuse=diffuse*mix(V{.788f,.718f,.635f},V{1.48f,1.26f,1.085f},face);
@@ -192,7 +216,7 @@ V studioShade(Ray h,float ao,int depth=0){
    Ray hit=cast(p+n*.0005f,r,4);
    if(hit.geom!=~0u)local=studioShade(hit,.72f,1);
   }
-  return brushed(p,n,d,diffuse,local,ao,finish);
+  return domeReflection(p,n,r,brushed(p,n,d,diffuse,local,ao,finish),.32f);
  }
  if(k==9){
   float rough=m.spec>.8f?.031f:m.spec>.6f?.103f:.143f;
@@ -213,6 +237,7 @@ V studioShade(Ray h,float ao,int depth=0){
    Ray mirror=cast(p+n*.00043f,r);
    if(mirror.geom!=~0u)sky=mix(sky,studioShade(mirror,.66f,1),.78f);
   }
+  sky=domeReflection(p,n,r,sky,.74f);
   float reflection=k==12?.045f:m.spec>.1f?.246f:.017f;
   // Polished stone and appliance enamel pick up grazing highlights.
   if(k==4)sky=sky+one*(.41f*sq(n.z));

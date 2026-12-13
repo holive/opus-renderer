@@ -1,49 +1,45 @@
-# Opus V5 material benchmark
+# Opus V6 stills
 
-Blender builds the static meshes and calibrated off-axis cameras. The PNGs use the standalone C++ renderer. Blender's own render will look different. Both rooms are approximate single-view reconstructions with independent lighting rigs. The camera height assumed for the blue kitchen was 1.39 m. Do not use the models for manufacture.
+Run in the photo directory on Linux with Blender 4.3.2, g++ with OpenMP and C++17, Embree 4, FFmpeg, Bash and Python 3 with NumPy and Pillow. Run jobs sequentially. Generated files are overwritten.
 
-## Run
-
-Use Linux with Blender 4.3.2, g++ with C++17 and OpenMP, Embree 4 (libembree4.so.4), Bash and FFmpeg. Optional scoring and tests need Python 3, NumPy and Pillow with WebP support. From the repository root, run sequentially because the jobs share intermediate files.
+## Original Story
 
 ```sh
-cd photo
-bash bench blue
-bash bench oak
+bash compare_story
+```
+
+The V1 Blender source in story_v1.py regenerates the 2,220 meshes and 225 motion groups. The script writes the Blender scene and full-resolution opening and closing PNGs under story/. Pass the absolute path of the original Story MP4 as an optional argument to extract V1 frames 0 and 359 as well. The supplied V1 comparisons use decoded video frames. V5 and V6 use the same camera poses and geometry and are uncompressed stills. The comparison includes changes to lighting, shading, sampling and encoding. These endpoints have not been validated in motion.
+
+OPUS_STORY=1 selects 9:16 and the camera from the scene export. V5 uses a separate material table to translate wood flooring, lighting and transmission parameters to its photo conventions. The unbuilt opening has no display LED. V6 uses the original material IDs and the kitchen-specific lighting and reflection code from the animation renderer with V6 surface detail and diffuse sampling. The generic photo path keeps the calibrated 3:4 camera and the named finish table. The original video pipeline uses neither mode by default.
+
+## Optional dome
+
+For a reproducible comparison, the script creates a high dynamic range daylight sky with daylight.py. To supply your own 2:1 equirectangular HDR or EXR panorama, use absolute paths.
+
+```sh
+blender -b --python-exit-code 1 -P dome_convert.py -- /path/to/studio.exr /tmp/sky.pfm
+SKY=/tmp/sky.pfm OPUS_DOME_GAIN=1.3 OPUS_DOME_YAW=45 bash compare_story
+```
+
+The standalone renderer accepts OPUS_DOME pointing at a linear little-endian RGB PFM. The centre looks along +X with +Z up. Yaw is in degrees. Zero gain disables the dome. Generic rooms sample the visible hemisphere, so open walls admit light. The original kitchen also uses its known window rectangle to direct diffuse samples toward the opening. Occlusion uses Embree and treats the distant sky surface as open. The dome supplements existing analytic lighting. It approximates rough reflections and does not include full path tracing or environment importance sampling. Small, bright sources may produce noise.
+
+## Photo benchmark
+
+```sh
+bash bench blue /path/to/blue-kitchen.jpeg
+bash bench oak /path/to/oak.webp
+bash bench office /path/to/office.webp
 python3 test_finishes.py
 ```
 
-The scripts overwrite Blue-Kitchen.blend and Oak-Panel.blend. Save hand edits separately. The directories blue and oak receive V4.png, V5.png, logs and exported scene data. The oak job also writes Rift.png. Original photographs are private and used only for scoring. To include reference scores and repeat the timing experiment, supply the original 3:4 portraits as the optional second arguments.
+Omit the reference argument to render without scoring. Set OPUS_REPEAT for alternating repeated timings. To test the dome separately run the same commands with OPUS_DOME and OPUS_DOME_GAIN set. This replaces the generated results. Oak A is the default cut, and the oak run also writes Rift.png. The V6 tests cover a single diffuse bounce with visibility to sampled sources, short-range contact shadows, view-dependent coating highlights, sparse smudges and scratches, and glass transmission. The surface markings approximate handling wear. They use world coordinates on still meshes.
 
-```sh
-OPUS_REPEAT=3 bash bench blue /path/to/kitchen.jpeg
-OPUS_REPEAT=3 bash bench oak /path/to/oak.webp
-```
+Three independent camera and lighting setups reconstruct approximate geometry. Do not use them for manufacture. The office was built after freezing the shader source, with camera, material colours and fixture positions estimated from the third image. Its curved seating, hardware and marble are approximate. No reference pixels are used as textures. The glass, metal and grain defaults were developed with the other two rooms.
 
-The default pipeline still renders the 9:16 animation. OPUS_PHOTO=3 and 4 retain the previous static modes. OPUS_PHOTO=5 reads finishes.txt in material index order alongside the unchanged mesh, lens and light files. Each .rig lists key, ceiling and strip endpoint positions in metres, strip and fill RGB, key power, strip power and sky rotation.
+| RGB MAE on 0–255 | V5 | V6 | V6 with generated dome |
+| --- | ---: | ---: | ---: |
+| Blue kitchen | 22.594 | 22.769 | 22.615 |
+| Oak | 14.238 | 14.478 | 18.540 |
+| Office | 29.291 | 29.996 | 25.257 |
 
-## What changed
-
-* The Blender exporter associates named finishes with materials. Each entry corresponds to one index in k.bin. Unknown names or a mismatched table length are errors.
-* The wood model samples growth rings along a tapered log with offsets, pores, flecks and distance filtering. Oak includes a view-dependent cool reflection. The default cut (A) shows arching grain. The alternate rift cut (B) moves further from the pith. Change the oak entry to rift-oak to select B. The benchmark generates both.
-* Satin metal uses a procedural room reflection with separate horizontal and vertical blur widths, fine surface perturbations and local reflection rays. Black appliance glass combines reflected geometry and a window highlight. A visibility ray reduces LED spill on wood and plaster.
-* The reflection environment is an approximation suited to these interiors. Its window shape and room colours are tuned, and grain uses world coordinates on static objects. This mode has not been validated on moving geometry.
-
-## Evaluation
-
-Each run uses nine OpenMP threads, a 2160 × 2880 frame and 32 ambient occlusion samples. Renderer logs cover the C++ frame including the acceleration structure build and PPM output. They exclude Blender export, compilation and Lanczos resizing to 1440 × 1920. Trial order alternates. The extra rift variant is excluded from the timings.
-
-The evaluator applies EXIF orientation and resizes to 1080 × 1440 without registration. Mean absolute error and root mean square error use encoded RGB on a 0–255 scale. The new results file records both versions by name and includes individual timings. The earlier blue.json and oak.json are historical V3 and V4 scores in that order.
-
-Both rooms guided V5 development. These measurements describe agreement with these photographs, including geometry and exposure errors. The second scene is no longer an independent test. Small score differences, particularly between different grain patterns, do not establish perceptual preference.
-
-### Results for this revision
-
-The [full results](results/v5.json) include regional errors. Both jobs used the same mesh, camera and rig exports as the V4 checkout. The V4 baseline in the new build was identical on oak. On the kitchen three pixels differed by one code value each, leaving the reported errors unchanged.
-
-| Scene | V4 RGB MAE | V5 RGB MAE | V4 median | V5 median |
-| --- | ---: | ---: | ---: | ---: |
-| Kitchen | 23.992 | 22.594 | 5.55 s | 5.34 s |
-| Oak | 21.730 | 14.238 | 3.33 s | 3.63 s |
-
-The lower refrigerator region improved from 18.219 to 7.724 and the microwave from 46.758 to 41.338. The upper steel patch was close to unchanged (14.130 to 14.210). Display case error rose from 18.870 to 19.532. Oak B scored 14.439. Timing ranges overlapped for both rooms.
+[Recorded results](results/v6.json) include individual frame times in seconds. The photo scores use EXIF orientation and resize to 1080 × 1440 with no registration. Framing, geometry and exposure all affect this measure. V6 alone slightly increased average error in all three rooms. Leave the dome opt-in. It improved the office but overexposed the oak scene. Tests used nine OpenMP threads and 32 samples at twice Story resolution or 2160 × 2880 for the 3:4 photos. Timings cover the renderer including PPM output. Setup and resizing are excluded. Timing variation across runs can exceed the differences between versions.

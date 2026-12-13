@@ -19,10 +19,13 @@ class PhotoTests(unittest.TestCase):
             (self.wd / filename).symlink_to(root / 'oak' / filename)
         self.tags = (root / 'oak/finishes.txt').read_text()
 
-    def render(self, mode, tags=None, threads=1):
+    def render(self, mode, tags=None, threads=1, **settings):
         if tags is not None:
             (self.wd / 'finishes.txt').write_text(tags)
         env = dict(os.environ, OPUS_PHOTO=str(mode), OMP_NUM_THREADS=str(threads))
+        for k in ("OPUS_DOME", "OPUS_DOME_GAIN", "OPUS_DOME_YAW", "OPUS_STORY"):
+            env.pop(k, None)
+        env.update(settings)
         subprocess.run([root / 'studio', '288', '8', '191'], check=True,
                        env=env, cwd=self.wd, capture_output=True)
         with Image.open(self.wd / 'frames/191.ppm') as frame:
@@ -39,6 +42,21 @@ class PhotoTests(unittest.TestCase):
         self.assertNotEqual(plain, self.render(5, self.tags.replace('oak', 'rift-oak')))
         self.assertNotEqual(plain, self.render(4))
 
+
+
+    def test_dome_and_rotation(self):
+        from daylight import sky
+        path = self.wd / "sky.pfm"
+        sky(path, 128)
+        opts = dict(OPUS_DOME=str(path))
+        original = self.render(6, self.tags)
+        self.assertEqual(original, self.render(6, self.tags, OPUS_DOME_GAIN="0", **opts))
+        dome = self.render(6, self.tags, **opts)
+        self.assertNotEqual(dome, original)
+        self.assertEqual(dome, self.render(6, self.tags, threads=3, **opts))
+        self.assertNotEqual(dome, self.render(6, self.tags, OPUS_DOME_YAW="180", **opts))
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.render(6, self.tags, OPUS_DOME="invalid.pfm")
 
 if __name__ == '__main__':
     unittest.main()

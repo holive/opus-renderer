@@ -1,0 +1,303 @@
+{
+  "blue": {
+    "V5": {
+      "errors": {
+        "full": {
+          "mae": 22.594,
+          "rmse": 39.849
+        },
+        "ceiling": {
+          "mae": 7.967,
+          "rmse": 9.762
+        },
+        "wall": {
+          "mae": 2.635,
+          "rmse": 3.314
+        },
+        "utility": {
+          "mae": 11.22,
+          "rmse": 17.711
+        },
+        "door": {
+          "mae": 8.228,
+          "rmse": 11.324
+        },
+        "display": {
+          "mae": 19.532,
+          "rmse": 25.921
+        },
+        "navy": {
+          "mae": 5.083,
+          "rmse": 6.79
+        },
+        "top": {
+          "mae": 7.098,
+          "rmse": 11.27
+        },
+        "steel": {
+          "mae": 14.21,
+          "rmse": 21.137
+        },
+        "sky": {
+          "mae": 6.968,
+          "rmse": 8.438
+        },
+        "bottom": {
+          "mae": 7.724,
+          "rmse": 10.242
+        },
+        "microwave": {
+          "mae": 41.338,
+          "rmse": 63.043
+        },
+        "ash": {
+          "mae": 11.563,
+          "rmse": 18.532
+        },
+        "cubby": {
+          "mae": 6.943,
+          "rmse": 8.777
+        },
+        "panel": {
+          "mae": 5.2,
+          "rmse": 6.328
+        },
+        "floor": {
+          "mae": 6.118,
+          "rmse": 10.297
+        },
+        "loose": {
+          "mae": 12.72,
+          "rmse": 17.659
+        }
+      },
+      "seconds": null
+    },
+    "V6": {
+      "errors": {
+        "full": {
+          "mae": 22.769,
+          "rmse": 40.029
+        },
+        "ceiling": {
+          "mae": 7.902,
+          "rmse": 9.657
+        },
+        "wall": {
+          "mae": 3.225,
+          "rmse": 3.908
+        },
+        "utility": {
+          "mae": 12.002,
+          "rmse": 19.521
+        },
+        "door": {
+          "mae": 8.262,
+          "rmse": 11.357
+        },
+        "display": {
+          "mae": 19.182,
+          "rmse": 26.02
+        },
+        "navy": {
+          "mae": 5.188,
+          "rmse": 6.934
+        },
+        "top": {
+          "mae": 7.05,
+          "rmse": 11.338
+        },
+        "steel": {
+          "mae": 14.657,
+          "rmse": 21.503
+        },
+        "sky": {
+          "mae": 7.088,
+          "rmse": 8.785
+        },
+        "bottom": {
+          "mae": 7.768,
+          "rmse": 10.169
+        },
+        "microwave": {
+          "mae": 41.63,
+          "rmse": 63.577
+        },
+        "ash": {
+          "mae": 11.754,
+          "rmse": 18.962
+        },
+        "cubby": {
+          "mae": 6.824,
+          "rmse": 8.616
+        },
+        "panel": {
+          "mae": 5.33,
+          "rmse": 6.502
+        },
+        "floor": {
+          "mae": 6.149,
+          "rmse": 10.622
+        },
+        "loose": {
+          "mae": 13.343,
+          "rmse": 18.964
+        }
+      },
+      "seconds": 6.42
+    },
+    "dome": {
+      "errors": {
+        "full": {
+          "mae": 22.615,
+          "rmse": 39.625
+        },
+        "ceiling": {
+          "mae": 8.087,
+          "rmse": 9.889
+        },
+        "wall": {
+          "mae": 10.949,
+          "rmse": 11.251
+        },
+        "utility": {
+          "mae": 11.874,
+          "rmse": 19.187
+        },
+        "door": {
+          "mae": 8.636,
+          "rmse": 11.803
+        },
+        "display": {
+          "mae": 19.182,
+          "rmse": 26.02
+        },
+        "navy": {
+          "mae": 5.235,
+          "rmse": 6.837
+        },
+        "top": {
+          "mae": 6.643,
+          "rmse": 10.951
+        },
+        "steel": {
+          "mae": 16.066,
+          "rmse": 23.467
+        },
+        "sky": {
+          "mae": 14.012,
+          "rmse": 18.055
+        },
+        "bottom": {
+          "mae": 7.583,
+          "rmse": 9.746
+        },
+        "microwave": {
+          "mae": 41.364,
+          "rmse": 63.094
+        },
+        "ash": {
+          "mae": 12.405,
+          "rmse": 18.831
+        },
+        "cubby": {
+          "mae": 5.737,
+          "rmse": 6.876
+        },
+        "panel": {
+          "mae": 5.578,
+          "rmse": 6.823
+        },
+        "floor": {
+          "mae": 7.56,
+          "rmse": 11.536
+        },
+        "loose": {
+          "mae": 13.701,
+          "rmse": 17.641
+        }
+      },
+      "seconds": 7.89
+    }
+  },
+  "oak": {
+    "V5": {
+      "errors": {
+        "full": {
+          "mae": 14.238,
+          "rmse": 24.279
+        }
+      },
+      "seconds": null
+    },
+    "V6": {
+      "errors": {
+        "full": {
+          "mae": 14.478,
+          "rmse": 24.45
+        }
+      },
+      "seconds": 3.9
+    },
+    "dome": {
+      "errors": {
+        "full": {
+          "mae": 18.54,
+          "rmse": 26.243
+        }
+      },
+      "seconds": 4.55
+    }
+  },
+  "office": {
+    "V5": {
+      "errors": {
+        "full": {
+          "mae": 29.291,
+          "rmse": 37.522
+        }
+      },
+      "seconds": 5.4
+    },
+    "V6": {
+      "errors": {
+        "full": {
+          "mae": 29.996,
+          "rmse": 38.467
+        }
+      },
+      "seconds": 5.56
+    },
+    "dome": {
+      "errors": {
+        "full": {
+          "mae": 25.257,
+          "rmse": 34.438
+        }
+      },
+      "seconds": 6.42
+    }
+  },
+  "story_seconds": {
+    "5": [
+      5.23,
+      6.52
+    ],
+    "6": [
+      4.74,
+      7.14
+    ],
+    "dome": [
+      6.66,
+      9.19
+    ]
+  },
+  "sha256": {
+    "../render.cpp": "fd1940ef737ff1826671530dfa7ffd6851939fc3d0fdd65e19874c8ee7bc3984",
+    "dome.hpp": "10fa49df0863cbb7e1b85df7f335d57a410c1f850b03e8509f75a86e94332b73",
+    "finishes.hpp": "e84ebda75360f37ed7518d3a98f6056e0acbc9f52d670e0a8d9780597cb9a036",
+    "studio.hpp": "6f69fb89c5863fb3bba5f86513d5e213aa500afd9861b7d3d6ee61a4443d77c0",
+    "surface.hpp": "f16761befe99551c745b40a1af6c5bbf5d2691d4152078b1fe3cc615d8102bb8",
+    "transport.hpp": "0ab21748572f6e61cbccc90e991111ac224305af8369c9e32f801f2d69c53c33"
+  }
+}
