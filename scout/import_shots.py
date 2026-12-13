@@ -25,7 +25,8 @@ def import_cameras(data):
     group = bpy.data.collections.new('Opus Scout')
     base.collection.children.link(group)
     formats = {}
-    frame = int(data['frame'])
+    # A standalone GLB has no Blender timeline. Use the saved source pose.
+    frame = base.frame_current if data.get('frame') is None else int(data['frame'])
     for i, shot in enumerate(shots, 1):
         eye = Vector(shot['position']) / units
         target = Vector(shot['target']) / units

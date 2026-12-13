@@ -4,6 +4,12 @@ Choose camera angles in a lightweight browser copy of a Blender scene. The viewe
 
 ![Kitchen in the offline viewer](preview.jpg)
 
+## Public viewer
+
+[Opus Scout Web](https://holive.github.io/opus-scout/) starts with a file picker. Share the viewer URL and deliver the GLB separately. The viewer handles one local static GLB at a time, without analytics, persistent storage or a server upload. Export the JSON before closing the tab. For an existing project, import its matching camera JSON after opening the GLB. The scene ID is derived from the exact GLB bytes. A standalone GLB has no Blender frame, so its camera file uses a null frame. Open the correct pose before importing. V1 accepts a null frame only after the kitchen preset and GLB identity checks.
+
+To build from the repository root, run `cd scout && npm ci && node web/pack.mjs`. Only `scout/dist/public/index.html` belongs on the public site. Never publish the parent dist directory, embedded viewer, GLB, source project, thumbnails or camera files. To exercise the loader and confirm the camera hash after a kitchen build, run `node web/test.mjs dist/scene.glb dist/scene.json` from scout/. Export in meters with +Y up and no mesh compression. Use a self-contained GLB 2.0 up to 100 MB. The public viewer strips material images and ignores animation.
+
 ## Build the kitchen
 
 From the repository root, use Linux, Blender 4.3.2 and Node.js 22 or newer with npm. The first build downloads pinned JS dependencies. The standalone file needs no dependencies or server on the viewer's device. A current browser with WebGL 2 and DecompressionStream is required.

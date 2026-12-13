@@ -1,0 +1,110 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer"><link rel="icon" href="data:,">
+<meta name="description" content="Visualize modelos GLB em clay, escolha ângulos e exporte câmeras para o Blender. Tudo no seu navegador.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#131617"><title>Opus Scout</title><style>@css</style></head>
+<body>
+<section id="welcome">
+ <nav><div class="brand">@icon(Aperture)<span>Opus <b>Scout</b></span></div><div class="privacy">@icon(ShieldCheck) Processamento local</div></nav>
+ <div id="entry">
+  <div id="intro">
+   <div class="eyebrow"><i></i> ESTÚDIO DE CÂMERAS</div>
+   <h1>Encontre o <br>melhor <em>ângulo.</em></h1>
+   <p>Explore seu modelo 3D, ajuste a lente e salve os enquadramentos para usar no Blender.</p>
+   <details><summary>@icon(Info) Como preparar o arquivo @icon(ChevronDown)</summary>
+    <p>No Blender, escolha <strong>Arquivo → Exportar → glTF 2.0</strong>. Selecione <strong>glTF Binary (.glb)</strong> e desative a compressão de malha. Use metros, com o eixo +Y para cima.</p>
+    <p>O Scout mostra a geometria estática em clay. Texturas e animações são ignoradas. Arquivos .blend e .zip precisam ser convertidos ou extraídos antes.</p>
+    <p>Já tem câmeras salvas? Abra o GLB e escolha <strong>Importar</strong> para carregar o JSON da mesma cena.</p>
+   </details>
+  </div>
+  <section id="drop">
+   <div class="symbol">@icon(Box)<i></i><i></i><i></i><i></i></div>
+   <h2>Arraste seu arquivo .glb aqui</h2>
+   <p>GLB 2.0 · até 100 MB</p>
+   <input id="modelFile" type="file" accept=".glb,model/gltf-binary" hidden>
+   <button id="choose" class="primary">@icon(FolderOpen) Escolher arquivo</button>
+   <div id="feedback" role="status" aria-live="polite"></div>
+  </section>
+ </div>
+ <footer><span>@icon(LockKeyhole) Seu modelo fica no navegador. Nenhum arquivo é enviado.</span><span>Opus Scout &nbsp;/&nbsp; WebGL 2</span></footer>
+</section>
+
+<header>
+ <div class="brand">@icon(Aperture)<span>Opus <b>Scout</b></span></div>
+ <div class="project">@icon(Box)<span id="title"></span></div>
+ <div class="actions"><button id="newFile" title="Trocar de modelo" aria-label="Trocar de modelo">@icon(FolderOpen)</button>
+ <button id="help" aria-label="Ajuda" title="Ajuda e atalhos  (?)">@icon(CircleHelp)</button>
+ <button id="load" title="Importar câmeras JSON" aria-label="Importar câmeras">@icon(Upload)<span>Importar</span></button>
+ <input type="file" id="file" accept=".json,application/json" hidden>
+ <button id="export" class="outlined" title="Baixar as câmeras salvas em JSON">@icon(Download)<span>Exportar<span class="wide"> câmeras</span></span></button>
+ </div>
+</header>
+<main>
+ <section id="stage">
+ <div class="toolbar">
+ <div id="modes" class="row">
+ <button data-mode="orbit" class="active" title="Orbitar (O)">@icon(Orbit)<span>Orbitar</span></button>
+ <button data-mode="walk" title="Caminhar (WASD)">@icon(Footprints)<span>Caminhar</span></button>
+ <button data-mode="pan" title="Deslocar (H)">@icon(Hand)<span>Mover</span></button>
+ </div>
+ <div class="row tools">
+ <button id="undo" title="Desfazer movimento (Ctrl Z)" aria-label="Desfazer">@icon(Undo2)</button>
+ <button id="home" title="Voltar ao ângulo inicial (R)" aria-label="Início">@icon(RotateCcw)</button>
+ <i></i>
+ <button id="grid" aria-label="Guias" title="Guias de composição (G)">@icon(Grid3X3)</button>
+ <button id="png" title="Baixar imagem sem guias" aria-label="Baixar imagem">@icon(ImageDown)</button>
+ <button id="full" title="Tela cheia (F)" aria-label="Tela cheia">@icon(Maximize)</button>
+ </div>
+ </div>
+ <div id="viewport">
+ <div id="gate"><canvas id="view" tabindex="0" aria-label="Visor 3D. Arraste para girar. Use a roda para aproximar."></canvas>
+ <div id="guides"></div><div id="corners"><i></i><i></i><i></i><i></i></div>
+ <div id="focus"></div>
+ </div>
+ <div id="loading">Abrindo a cena 3D…</div>
+ <div id="pad" hidden><button data-move="a">←</button><button data-move="w">↑</button><button data-move="s">↓</button><button data-move="d">→</button></div>
+ </div>
+ <div class="status"><span class="name"><b></b><span id="current"></span></span><span class="tip" id="tip">Arraste para orbitar · Duplo clique para focar</span><span id="readout"></span></div>
+ </section>
+ <aside>
+ <div class="panel">
+ <div class="heading">@icon(SlidersHorizontal)<h2>Câmera</h2><button id="reset" title="Restaurar câmera selecionada">Restaurar</button></div>
+ <div class="field"><label>Proporção</label><div id="ratios" class="options">
+ <button data-r="16:9">16:9</button><button data-r="4:5">4:5</button><button data-r="1:1">1:1</button><button data-r="9:16">9:16</button></div></div>
+ <div class="field"><label for="focal">Distância focal<output id="focalVal"></output></label><input type="range" id="focal" min="12" max="120" step="0.1">
+ <div id="primes" class="options"><button>18</button><button>24</button><button>35</button><button>50</button><button>85</button></div></div>
+ <div class="field"><label for="height">Altura da câmera<output id="heightVal"></output></label><input type="range" id="height" min="0.05" max="3" step="0.01"></div>
+ <div class="field align"><button id="level" class="switch" role="switch">Verticais retas<i></i></button>
+ <label for="shift">Deslocamento vertical<output id="shiftVal"></output></label><input type="range" id="shift" min="-.6" max=".6" step=".005"></div>
+ <div class="field"><label for="near">Corte frontal<output id="nearVal"></output></label><input type="range" id="near" min=".01" max="6" step=".01"></div>
+ <button id="glass" class="switch" role="switch">Mostrar vidros<i></i></button>
+ </div>
+ <div class="savebar"><button class="primary" id="save">@icon(Camera) Salvar ângulo</button></div>
+ </aside>
+ <section id="shelf">
+ <div class="row shelfhead"><h2>Ângulos salvos</h2><span class="count" id="count"></span>
+ <div class="row playback"><select aria-label="Tempo por transição" id="pace"><option value="2">2 s</option><option value="4" selected>4 s</option><option value="6">6 s</option></select><button id="play">@icon(Play)<span>Prévia</span></button></div>
+ </div>
+ <div id="cards"></div>
+ </section>
+</main>
+<dialog id="modal"><form id="form">
+ <div class="row"><h2 id="caption"></h2><button type="button" aria-label="Fechar" id="close">@icon(X)</button></div>
+ <div id="helpText" hidden>
+ <p><strong>Orbitar</strong> · Arraste para girar. Clique duas vezes numa superfície para definir o centro de giro. Use a roda ou a pinça para se aproximar.</p>
+ <p><strong>Caminhar</strong> · Arraste para olhar. Use W A S D ou as setas para se deslocar e Q / E para descer e subir. Com verticais retas, o gesto vertical desloca a lente.</p>
+ <p><strong>Mover</strong> · Arraste com o botão direito ou com dois dedos. A altura é medida a partir de Z = 0. O corte frontal permite atravessar paredes.</p>
+ <p><strong>G</strong> alterna terços, centro e visor limpo. <strong>F</strong> amplia o visor. <strong>R</strong> volta ao início. <strong>Ctrl / ⌘ Z</strong> desfaz um ajuste.</p>
+ <p>Salve o ângulo para incluí-lo na sequência. Use ••• para editar ou reordenar. Use “Exportar só este ângulo” para baixar uma câmera individual. A prévia interpola as câmeras e troca o formato ao chegar a cada ângulo.</p>
+ <p>Exporte o JSON para guardar suas câmeras e levá-las ao Blender. Ao fechar a página, a seleção será descartada.</p>
+ </div>
+ <div id="inputBox"><label for="shotName">Nome do ângulo</label><input id="shotName" maxlength="44" autocomplete="off" required>
+ <div class="row" id="editTools"><button type="button" id="earlier">← Antes</button><button type="button" id="later">Depois →</button><button type="button" id="remove">Excluir</button></div>
+ <button type="button" id="replace">Usar o enquadramento atual</button>
+ <button type="button" id="exportOne">@icon(Download) Exportar só este ângulo</button></div>
+ <p id="question"></p><button class="primary" id="ok" type="submit">Salvar</button>
+</form></dialog>
+<div id="toast" role="status"></div>
+<template id="dots">@icon(Ellipsis)</template><template id="stop">@icon(Square)</template>
+<script type="text/plain">@license</script><script>@bundle</script></body></html>

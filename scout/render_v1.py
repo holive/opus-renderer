@@ -18,7 +18,7 @@ source = here / 'dist/scene.json'
 manifest = json.loads(source.read_text())
 data = json.loads(args.selection.read_text())
 if (manifest.get('preset') != 'kitchen-v1' or data.get('format') != 'opus-scout/1'
-        or manifest['sceneId'] != data.get('sceneId') or data['frame'] != 360):
+        or manifest['sceneId'] != data.get('sceneId') or data.get('frame') not in (None, 360)):
     raise ValueError('Use the V1 kitchen build and its own camera file')
 if not 128 <= args.size <= 4096 or not 1 <= len(data['shots']) <= 100:
     raise ValueError('Invalid image size or camera count')
