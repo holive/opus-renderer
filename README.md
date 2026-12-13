@@ -10,7 +10,13 @@ O ponto de partida são renders ou fotos de vários ângulos do mesmo ambiente, 
 
 [![Exemplo da cozinha em clay](geometry/cozinha-clay.jpg)](geometry/README.md)
 
-## 2 · Opus Renderer
+## 2 · Opus Scout
+
+[Escolha de ângulos pelo navegador](scout/README.md) · [Prévia](scout/preview.jpg)
+
+Execute `bash scout/build.sh --kitchen` para gerar a cozinha em um HTML offline. Para outra cena, use `bash scout/build.sh projects/sala/ambiente.blend "Sala"`. O cliente pode devolver as câmeras em JSON. O importador cria uma cena vinculada no Blender para cada enquadramento. A cozinha original também aceita imagens estáticas pelo V1.
+
+## 3 · Opus Renderer
 
 O fluxo de vídeo abaixo é específico da cozinha original. Projetos novos passam primeiro pela revisão de geometria.
 

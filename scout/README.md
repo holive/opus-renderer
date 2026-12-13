@@ -1,0 +1,70 @@
+# Opus Scout
+
+Choose camera angles in a lightweight browser copy of a Blender scene. The viewer runs offline with Three.js, WebGL 2 and a built-in gzip-compressed GLB. It uses the evaluated mesh at one frame. The kitchen demo opens with five views including the original Story framing.
+
+![Kitchen in the offline viewer](preview.jpg)
+
+## Build the kitchen
+
+From the repository root, use Linux, Blender 4.3.2 and Node.js 22 or newer with npm. The first build downloads pinned JS dependencies. The standalone file needs no dependencies or server on the viewer's device. A current browser with WebGL 2 and DecompressionStream is required.
+
+```bash
+bash scout/build.sh --kitchen
+```
+
+Open `scout/dist/Opus-Scout.html` in a browser. Send just that HTML for review. It contains the actual geometry, so share it only with authorized recipients. The GLB and manifest stay under `scout/dist/`. Demo geometry and k.bin are generated in a separate `scout/dist/kitchen/` folder. The command does not run the film pipeline.
+
+## Build another environment
+
+```bash
+bash scout/build.sh projects/sala/ambiente.blend 'Sala' 1
+```
+
+Use the frame number from Blender, or omit it to use the saved frame. Keep each build and its manifest separately if several projects are in progress. The next build replaces the current viewer. The exporter uses the active view layer, evaluated meshes, curves, surfaces, text and metaballs. Check that the visible geometry represents the intended shot. Any hidden client details in exported geometry can be inspected.
+
+The flattened GLB uses meters, Y up and a clay material. Glass panels with a single material named `Reeded glass` or `Vidro Scout` form a separate layer. The browser switch shows those panes as opaque clay for inspection. No PBR textures, lights, rig, edit history or animation are shipped. Browser navigation and saved shots use Blender Z up.
+
+The default initial views come from perspective cameras in the scene. Use the geometry module's named cameras to supply the four board angles. The viewer uses level horizons, ignores camera roll, and skips vertical and orthographic cameras. It uses a provisional orbit point three meters ahead for imported views. A scene without cameras starts from a bounding-box overview.
+
+## Use the viewer
+
+- Drag to orbit, right-drag to pan, double-click to choose a pivot, scroll to move in or out. Pinch and use two fingers on touchscreens.
+- Choose **Caminhar**, drag to look, use WASD or arrows to move and Q/E for height. Movement is free and can pass through walls. With level enabled, the vertical look gesture shifts the lens.
+- G cycles through thirds and center guides. F expands the view. R returns to the initial shot. Ctrl/Cmd Z undoes a camera adjustment. The image button downloads a clean PNG at up to 1920 px on the long edge.
+- **Salvar ângulo** adds a view. Use the three dots beside a shot to rename it, reorder it, replace its framing, delete it or download just that angle. **Prévia** interpolates between saved views. Different aspect ratios and glazing states switch at the next key. The preview is for planning and can pass through objects.
+- **Exportar câmeras** includes all saved shots, including presets. Export a single shot through its menu if desired. **Importar** replaces the list after confirmation. Browser storage is best effort for local files. Keep the exported JSON for durable handoff.
+
+## Bring shots into Blender
+
+Use the original .blend for the exported project and a new destination. For the demo run
+
+```bash
+blender -b scout/dist/kitchen/Opus-Kitchen.blend --python-exit-code 1 \
+  -P scout/import_shots.py -- Opus-Cameras.json scout/dist/selected.blend
+```
+
+The importer creates cameras in an Opus Scout collection and linked scenes named Scout 01, Scout 02, etc. Select a scene in Blender to switch both camera and output aspect. The base scene is retained. Browser glass visibility is a review aid and is stored as metadata. Blender uses the original materials. Match the source file yourself when importing in Blender. The script checks units but does not rebuild and hash the model.
+
+Each JSON shot has position and target in meters, aspect as width divided by height, focal length in mm, shiftX and shift in fractions of the long edge and a near clip in meters. Coordinates use Blender right-handed Z up. The sensor is 36 mm AUTO, far clip 500 m, with no roll. Scene IDs identify the exported GLB. The JSON contains individual shots and the suggested interval, without baked animation keys.
+
+## Render kitchen stills in V1
+
+After building the kitchen demo, the original V1 renderer also accepts Scout shots. Install the V1 compiler and runtime dependencies listed in the root README. Use a fresh output folder.
+
+```bash
+python3 scout/render_v1.py Opus-Cameras.json projects/selected --shot 1
+```
+
+Omit `--shot 1` to render every shot. Default long edge is 1920 pixels. The kitchen is fixed at Blender frame 360. Vertical correction, aspect, focal length and near cut are applied to primary camera rays. The V1 materials and reflections remain kitchen-specific. Other scenes can use the Blender importer. The V1 film and optional V7 workflow are unchanged.
+
+## Verify
+
+```bash
+node scout/check_pose.mjs Opus-Cameras.json scout/dist/points.json
+blender -b scout/dist/selected.blend --python-exit-code 1 \
+  -P scout/check_pose.py -- scout/dist/points.json
+```
+
+This tests 16 points per shot using the actual viewer projection and Blender's world_to_camera_view after reopening the file. Run against a fresh import. For optional browser checks use Python Playwright with Chromium installed and run `python3 scout/test_browser.py`. Set CHROMIUM to a specific executable if needed.
+
+Three.js, Lucide and Manrope font license notices are embedded in the HTML.

@@ -67,8 +67,8 @@ void build(int f){
  }
  rtcCommitGeometry(geo);rtcAttachGeometry(scene,geo);rtcReleaseGeometry(geo);rtcCommitScene(scene);
 }
-inline Ray cast(V o,V d,float far=70.f){
- Ray r={o,.00018f,d,0,far,~0u,0,0,{},0,0,0,~0u};rtcIntersect1(scene,&r,nullptr);return r;
+inline Ray cast(V o,V d,float far=70.f,float start=.00018f){
+ Ray r={o,start,d,0,far,~0u,0,0,{},0,0,0,~0u};rtcIntersect1(scene,&r,nullptr);return r;
 }
 V normal(Ray&r){
  Norm a=norms[r.prim];V n=(a.a*(1-r.u-r.v)+a.b*r.u+a.c*r.v).unit();
@@ -275,13 +275,21 @@ float film(float x){
  float y=(x*(1.71f*x+.119f))/(x*(1.56f*x+.799f)+.224f);
  return sat(powf(y,.4545f));
 }
-void frame(int f,const char* path){
+void frame(int f,const char* path,float sx=0,float sy=0,float clip=0){
  double start=omp_get_wtime();build(f);auto shot=cam[f];
  eye=shot.pos;F=(shot.aim-eye).unit();X=F.cross(up).unit();Y=X.cross(F).unit();F=F*(H*shot.lens/36);
+ // Optional off-axis film gate. Only camera rays use the front cut.
+ const V forward=F.unit();
+ if(sx!=0||sy!=0)F=F+X*sx+Y*sy;
+ auto primaryRay=[&](V d){
+   if(clip<=0)return cast(eye,d);
+   const float cosine=max(.00001f,d.dot(forward));
+   return cast(eye,d,500.f/cosine,clip/cosine);
+ };
  int size=W*H;vector<Pixel> buf(size);vector<float> tmp(size);vector<V> col(size);
  #pragma omp parallel for schedule(dynamic,4)
  for(int y=0;y<H;y++)for(int x=0;x<W;x++){
-  int i=y*W+x;V d=dir(x+.5f,y+.5f);Ray r=cast(eye,d);Pixel &p=buf[i];p.z=r.f;p.a=1;p.id=-1;
+  int i=y*W+x;V d=dir(x+.5f,y+.5f);Ray r=primaryRay(d);Pixel &p=buf[i];p.z=r.f;p.a=1;p.id=-1;
   if(r.geom!=~0u){
    p.id=ids[r.prim];p.n=normal(r);int k=mats[p.id].tex;
    if(k!=11&&k!=6&&k!=7&&k!=10&&k!=8)p.a=ambient(eye+d*r.f,p.n,i+19727u);
@@ -310,7 +318,7 @@ void frame(int f,const char* path){
   int samples=aa?4:1;V c={};
   for(int j=0;j<samples;j++){
    V d=dir(x+(aa?(.125f+.25f*j):.5f),y+(aa?(.125f+.25f*((j*3+1)%4)):.5f));
-   Ray r=cast(eye,d);float a=p.a;
+   Ray r=primaryRay(d);float a=p.a;
    if(r.geom!=~0u&&ids[r.prim]!=p.id)a=.68f;
    c=c+shade(r,a);
   }
