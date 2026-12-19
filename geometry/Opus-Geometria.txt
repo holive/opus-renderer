@@ -1,6 +1,6 @@
-OPUS 3D  /  RECONSTRUÇÃO DE AMBIENTES NO BLENDER
+OPUS 3D  /  RECONSTRUÇÃO DE AMBIENTES COM BOB
 
-Reconstrua o ambiente das referências anexas em um único arquivo .blend editável. Execute a modelagem, confira as vistas e corrija o resultado. O objetivo é poder mudar de câmera sem desmontar a ilusão. Pare na aprovação da geometria em clay. Deixe materiais finais, iluminação fotográfica e animação para outra etapa.
+Reconstrua o ambiente das referências anexas em um único script .pipe editável do Bob, com as câmeras no projeto.json. Execute a modelagem, confira as vistas e corrija o resultado. O objetivo é poder mudar de câmera sem desmontar a ilusão. Pare na aprovação da geometria em clay. Deixe materiais finais, iluminação fotográfica e animação para outra etapa.
 
 1. LEIA O CONJUNTO ANTES DE MODELAR
 
@@ -28,13 +28,13 @@ Modele primeiro paredes, vãos, piso, teto e volumes de marcenaria. Compare esse
 
 Conte e preserve módulos, portas, gavetas, prateleiras, nichos, vazios e peças repetidas. Mantenha assimetrias e diferenças de largura. Distinga juntas de reflexos e sombras. Não redesenhe o projeto para deixá-lo mais regular.
 
-Use unidades métricas e organize objetos e coleções por ambiente e módulo. Modele volumes reais, espessuras, laterais, tamponamentos, rodapés, cavas, folgas, recuos, bordas de pedra, cubas, eletros e perfis que alterem a silhueta ou a sombra de contato. Separe portas, frentes, caixilhos e lâminas de vidro. Valide uma peça complexa de perto antes de repeti-la. Inclua objetos visíveis relevantes para escala e composição em coleções próprias.
+Use unidades métricas e nomeie os sólidos por ambiente, módulo e peça. Modele volumes reais, espessuras, laterais, tamponamentos, rodapés, cavas, folgas, recuos, bordas de pedra, cubas, eletros e perfis que alterem a silhueta ou a sombra de contato. Separe portas, frentes, caixilhos e lâminas de vidro. Valide uma peça complexa de perto antes de repeti-la. Inclua objetos visíveis relevantes para escala e composição com nomes próprios.
 
 Complete o que estiver oculto com a solução plausível mais simples. Identifique o que foi inferido. Não use a foto como textura para fingir volume. Não deforme móveis, altere posições, troque peças ou esconda erros em função da câmera. Se as imagens mostrarem portas abertas e fechadas, represente os estados com a mesma folha e pivô, sem duplicar a marcenaria.
 
 5. REVISE EM CLAY
 
-Faça pelo menos duas rodadas de conferência, primeiro dos volumes e depois dos detalhes. Abra as prévias reais no Blender Workbench com cor fosca clara, iluminação neutra e oclusão de contato leve. Para cada vista, mostre referência, clay e sobreposição no mesmo recorte. Confira quinas, folgas, negativos, alinhamentos e junções. Corrija os maiores desvios, regenere as vistas afetadas e confira se a mudança preservou as demais. Se houver planta, confira também o corte superior.
+Faça pelo menos duas rodadas de conferência, primeiro dos volumes e depois dos detalhes. Abra as prévias em clay geradas pelo Opus com Embree. Confira os volumes sob iluminação neutra, com acabamento fosco claro e oclusão de contato leve. Para cada vista, mostre referência, clay e sobreposição no mesmo recorte. Confira quinas, folgas, negativos, alinhamentos e junções. Corrija os maiores desvios, regenere as vistas afetadas e confira se a mudança preservou as demais. Se houver planta, confira também o corte superior.
 
 Prepare uma prancha com quatro vistas adicionais do MESMO modelo. Em cima, uma frontal ampla da composição principal, ocupando toda a largura. Embaixo, três quadros, da esquerda para a direita.
 
@@ -47,6 +47,6 @@ Use enquadramento próximo de 4:3 nas três vistas inferiores. Confira peças fl
 
 6. ENTREGUE
 
-Entregue o .blend com a câmera de referência principal ativa, o script de construção se usar bpy, a prancha de quatro vistas, as comparações de cada referência e uma nota curta das correções, medidas confirmadas e incertezas. Reabra o arquivo e confirme que as prévias correspondem à versão entregue.
+Entregue o script .pipe, o projeto.json, o GLB para o Scout, a prancha de quatro vistas, as comparações e uma nota curta sobre correções, medidas confirmadas e incertezas. Confira a geometria do GLB e abra as prévias antes da entrega. Verifique os sólidos em solidos.json. Para uma cópia editável no Blender, use --save-blend e confira a cópia reaberta.
 
-Se estiver no repositório holive/opus-renderer, siga geometry/README.md e prepare você mesmo o projeto.json. Use geometry/review.py para conferir a cena. Fora do repositório, reproduza o mesmo formato com os recursos disponíveis. Se não puder executar o Blender, entregue um script bpy reproduzível e diga o que ficou sem validação. Não apresente uma imagem gerada por IA como prova de modelagem.
+Siga geometry/README.md e prepare você mesmo o projeto.json com base em geometry/exemplo-bob.json. Use geometry/review.py para conferir a cena. Se receber um projeto .blend existente, preserve a fonte e use o fluxo compatível descrito no README. Se faltar uma dependência, informe o que ficou sem validação. Não apresente uma imagem gerada por IA como prova de modelagem.

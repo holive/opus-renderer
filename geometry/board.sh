@@ -9,7 +9,7 @@ font() {
 }
 bold=$(font 700Bold 'Inter:style=Bold')
 regular=$(font 400Regular Inter)
-"$im" -size 2116x1776 xc:'#f7f6f2' -fill '#202a2b' -font "$bold" -pointsize 43 -annotate +56+79 "Opus Interiores    /    $2" -font "$regular" -pointsize 32 -gravity northeast -annotate +56+45 'Estudo em clay     •     Blender Workbench' -gravity northwest \
+"$im" -size 2116x1776 xc:'#f7f6f2' -fill '#202a2b' -font "$bold" -pointsize 43 -annotate +56+79 "Opus Interiores    /    $2" -font "$regular" -pointsize 32 -gravity northeast -annotate +56+45 "Estudo em clay     •     ${5:-Blender Workbench}" -gravity northwest \
   frente.png -geometry +56+122 -composite \
   \( esquerda.png -resize 660x496! \) -geometry +56+1140 -composite \
   \( direita.png -resize 660x496! \) -geometry +728+1140 -composite \

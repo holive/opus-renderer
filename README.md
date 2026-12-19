@@ -1,20 +1,20 @@
 # Opus 3D
 
-## 1 · Geometria no Blender
+## 1 · Geometria com Bob
 
 [Instruções e exemplo](geometry/README.md) · [Prompt para uma sessão nova](geometry/Opus-Geometria.txt)
 
-> Use o módulo de geometria do repositório holive/opus-renderer, branch master. Leia geometry/Opus-Geometria.txt e reconstrua o ambiente destes anexos. Entregue a cena editável e a revisão em clay.
+> Use o módulo de geometria do repositório holive/opus-renderer, na branch de trabalho. Leia geometry/Opus-Geometria.txt e reconstrua o ambiente destes anexos. Entregue o .pipe editável, o GLB e a revisão em clay.
 
 O ponto de partida são renders ou fotos de vários ângulos do mesmo ambiente, com planta baixa opcional. Uma vista também é aceita. Cada perspectiva recebe uma câmera de conferência. A prancha de apresentação sempre mostra a frente, os dois lados e um detalhe construtivo.
 
-[![Exemplo da cozinha em clay](geometry/cozinha-clay.jpg)](geometry/README.md)
+[![Exemplo da cozinha em clay](geometry/cozinha-bob.jpg)](geometry/README.md)
 
 ## 2 · Opus Scout
 
 [Escolha de ângulos pelo navegador](scout/README.md) · [Prévia](scout/preview.jpg)
 
-Execute `bash scout/build.sh --kitchen` para gerar a cozinha em um HTML offline. Para outra cena, use `bash scout/build.sh projects/sala/ambiente.blend "Sala"`. O cliente pode devolver as câmeras em JSON. O importador cria uma cena vinculada no Blender para cada enquadramento. A cozinha original também aceita imagens estáticas pelo V1.
+Abra o ambiente.glb da revisão Bob no Scout Web. Para o fluxo Blender, execute `bash scout/build.sh --kitchen` para gerar a cozinha em um HTML offline. Para outra cena, use `bash scout/build.sh projects/sala/ambiente.blend "Sala"`. O cliente pode devolver as câmeras em JSON. O importador cria uma cena vinculada no Blender para cada enquadramento. A cozinha original também aceita imagens estáticas pelo V1.
 
 ## 3 · Opus Renderer
 

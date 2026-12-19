@@ -1,4 +1,4 @@
-"""Run the clay review from system Python, using a separate Blender process."""
+"""Review a Bob project or an existing Blender project in clay."""
 import argparse
 import json
 import os
@@ -39,8 +39,15 @@ def intake(source):
     if len(views) == 1:
         print('Recebi uma vista geral. Se tiver outro ângulo, ele ajudará a conferir '
               'as profundidades. Vou seguir com a referência disponível.', file=sys.stderr)
-    return dict(title=data['ambiente'], detail=data['detalhe'], views=views, plans=plans,
-                blend=str((source.parent / data['blend']).resolve()),
+    common = dict(title=data['ambiente'], detail=data['detalhe'], views=views, plans=plans)
+    if ('pipe' in data) == ('blend' in data):
+        raise ValueError('Use exatamente um modelo, pipe ou blend.')
+    if 'pipe' in data:
+        if 'frame' in data or 'materiais_vidro' in data:
+            raise ValueError('Use uma pose estática e vidros por nome de peça em projetos Bob.')
+        return dict(**common, pipe=str((source.parent / data['pipe']).resolve()),
+                    cameras=data['cameras'], glass_materials=data.get('vidros', []))
+    return dict(**common, blend=str((source.parent / data['blend']).resolve()),
                 glass_materials=data.get('materiais_vidro', []),
                 **({'frame': int(data['frame'])} if 'frame' in data else {}))
 
@@ -54,17 +61,29 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('project', type=Path, nargs='?')
     mode.add_argument('--demo', action='store_true')
+    parser.add_argument('--legacy', action='store_true', help='Use the original Blender demo')
+    parser.add_argument('--save-blend', action='store_true', help='Also export a static Blender copy')
     parser.add_argument('--check', action='store_true', help='Check reference inventory only')
     parser.add_argument('--out', type=Path)
     args = parser.parse_args()
     if args.demo:
         job = dict(demo=True, title='Cozinha 01', detail='Bancada e cristaleira',
                    views=[], plans=[], frame=360, glass_materials=['Reeded glass'])
+        if not args.legacy:
+            job.pop('frame')
+            job.update(pipe=str(ROOT/'demo/cozinha.pipe'),
+                       cameras=json.loads((ROOT/'demo/cameras.json').read_text()),
+                       glass_materials=['Fluted_glass_982', 'Fluted_glass_987'])
         base = ROOT.parent / 'projects' / 'demo'
     else:
         job = intake(args.project.resolve())
         base = args.project.resolve().parent
         print(f"Vistas gerais: {len(job['views'])}. Plantas: {len(job['plans'])}.")
+    bob = 'pipe' in job
+    if args.legacy and not args.demo:
+        parser.error('--legacy requires --demo')
+    if args.save_blend and not bob:
+        parser.error('--save-blend requires a Bob project')
     if args.check:
         return
     out = (args.out or base / 'revisao').resolve()
@@ -77,10 +96,10 @@ def main():
         raise RuntimeError('Instale o ImageMagick para montar a prancha.')
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         work = Path(tmp)
-        if args.demo:
+        if args.demo and not bob:
             run(blender, '-b', '--python-exit-code', '1', '-P', ROOT.parent / 'v1/scene.py', cwd=work)
             job['blend'] = str(work / 'Opus-Kitchen.blend')
-        if not Path(job['blend']).is_file():
+        if not bob and not Path(job['blend']).is_file():
             raise FileNotFoundError(job['blend'])
         for ref in job['views'] + job['plans']:
             # Input views must be upright, still raster images, in square pixels.
@@ -93,8 +112,15 @@ def main():
             ref['width'], ref['height'] = map(int, size.split())
         jobfile = work / 'job.json'
         jobfile.write_text(json.dumps(job), encoding='utf-8')
-        run(blender, '-b', '--disable-autoexec', job['blend'], '--python-exit-code', '1',
-            '-P', ROOT / 'clay.py', '--', jobfile, cwd=work)
+        if bob:
+            import bob_review
+            bob_review.build(job, work)
+            if args.save_blend:
+                run(blender, '-b', '--factory-startup', '--disable-autoexec', '--python-exit-code',
+                    '1', '-P', ROOT / 'save_blend.py', '--', jobfile, cwd=work)
+        else:
+            run(blender, '-b', '--disable-autoexec', job['blend'], '--python-exit-code', '1',
+                '-P', ROOT / 'clay.py', '--', jobfile, cwd=work)
         for ref in job['views'] + job['plans']:
             key = ref['key']
             src, clay = work / (key+'-orig.png'), work / (key+'.png')
@@ -103,11 +129,17 @@ def main():
         note = 'Mesmo modelo 3D nas quatro vistas.'
         if job['glass_materials']:
             note += ' Vidros selecionados ocultos para conferir o interior.'
-        run('bash', ROOT / 'board.sh', im, job['title'], job['detail'], note, cwd=work)
+        run('bash', ROOT / 'board.sh', im, job['title'], job['detail'], note,
+            'Bob + Embree' if bob else 'Blender Workbench', cwd=work)
+        if bob:
+            for name in ('ambiente.glb', 'ambiente.pipe', 'cameras.json', 'solidos.json', 'ambiente.blend'):
+                if (work / name).is_file():
+                    shutil.copy2(work / name, out / name)
         for pattern in ['frente.png', 'esquerda.png', 'direita.png', 'detalhe.png',
-                        'prancha.png', 'comparacao_*.png', 'ref_??.png', 'planta_??.png']:
+                        'prancha.png', 'comparacao_*.png', 'ref_[0-9]*.png', 'planta_[0-9]*.png']:
             for result in work.glob(pattern):
-                shutil.copy2(result, out / result.name)
+                if not result.name.endswith('-orig.png'):
+                    shutil.copy2(result, out / result.name)
     print(out / 'prancha.png')
 
 

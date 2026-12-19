@@ -1,0 +1,208 @@
+"""Static Bob geometry, in metres. Only reads the flat GLB layout emitted by Bob."""
+import json
+import math
+import os
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+
+import numpy as np
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent
+BOARD = [('frente', 2004, 1002), ('esquerda', 1000, 752),
+         ('direita', 1000, 752), ('detalhe', 1000, 752)]
+
+
+def unit(vector):
+    length = np.linalg.norm(vector)
+    if length < 1e-9 or not np.isfinite(length):
+        raise ValueError('Direção de câmera inválida')
+    return vector / length
+
+
+def camera(spec, plan=False):
+    eye, target = (np.asarray(spec[k], dtype=float) for k in ('eye', 'target'))
+    if eye.shape != (3,) or target.shape != (3,):
+        raise ValueError('Use três coordenadas por ponto')
+    forward = unit(target - eye)
+    ortho = 'ortho' in spec
+    if ortho == ('lens' in spec):
+        raise ValueError('Escolha lens ou ortho')
+    if plan and (not ortho or forward[2] > -.999999):
+        raise ValueError('A planta exige câmera ortográfica superior')
+    default = [0, 1, 0] if abs(forward[2]) > .999999 else [0, 0, 1]
+    hint = np.asarray(spec.get('up', default), dtype=float)
+    if hint.shape != (3,):
+        raise ValueError('Use três coordenadas em up')
+    right = unit(np.cross(forward, hint))
+    up = np.cross(right, forward)
+    # Horizontal sensor fit, as in the Workbench demo. Shifts are fractions of width.
+    distance = float(spec['ortho'] if ortho else spec['lens'])
+    if distance <= 0 or not math.isfinite(distance):
+        raise ValueError('Lente ou escala inválida')
+    span = distance if ortho else 36 / distance
+    near = float(spec.get('near', .01))
+    sx, sy = spec.get('shift', [0, 0])
+    if not np.isfinite([span, sx, sy, near]).all() or span <= 0 or not 0 < near < 500:
+        raise ValueError('Parâmetros de câmera inválidos')
+    return [*eye, *right, *up, *forward, span, sx, sy, near], ortho
+
+
+def shots(job):
+    specs = job['cameras']
+    for ref in job['views'] + job['plans']:
+        name = ref['camera']
+        if name not in specs:
+            raise ValueError(f'Câmera ausente: {name}')
+        yield name, ref['key'], ref['width'], ref['height'], camera(specs[name], ref in job['plans'])
+    for key, w, h in BOARD:
+        name = 'CAM_' + key.upper()
+        if name not in specs:
+            raise ValueError(f'Câmera ausente: {name}')
+        yield name, key, w, h, camera(specs[name])
+
+
+def read_glb(path):
+    data = path.read_bytes()
+    magic, version, size, length, kind = struct.unpack_from('<4sIII4s', data)
+    if (magic, version, size, kind) != (b'glTF', 2, len(data), b'JSON'):
+        raise ValueError('GLB inválido')
+    doc = json.loads(data[20:20+length])
+    n, tag = struct.unpack_from('<I4s', data, 20+length)
+    binary = data[28+length:]
+    if tag != b'BIN\0' or n != len(binary) or doc['asset']['generator'] != 'bob':
+        raise ValueError('Formato do Bob incompatível')
+    return doc, binary
+
+
+def triangles(doc, binary):
+    def array(index, kind, code, dtype):
+        a = doc['accessors'][index]
+        b = doc['bufferViews'][a['bufferView']]
+        if (a['type'], a['componentType']) != (kind, code) or 'byteStride' in b or 'sparse' in a:
+            raise ValueError('Layout de vértices incompatível')
+        offset = b.get('byteOffset', 0) + a.get('byteOffset', 0)
+        count = a['count'] * (3 if kind == 'VEC3' else 1)
+        return np.frombuffer(binary, dtype, count, offset)
+
+    for node in doc['nodes']:
+        if 'mesh' not in node:
+            continue
+        if any(k in node for k in ('matrix', 'rotation', 'translation', 'scale', 'children')):
+            raise ValueError('Esperava malhas em coordenadas globais')
+        prim, = doc['meshes'][node['mesh']]['primitives']
+        if prim.get('mode', 4) != 4:
+            raise ValueError('Esperava triângulos')
+        xyz = array(prim['attributes']['POSITION'], 'VEC3', 5126, '<f4').reshape(-1, 3)
+        idx = array(prim['indices'], 'SCALAR', 5125, '<u4')
+        vs = xyz[idx].reshape(-1, 3, 3)
+        if not len(vs) or not np.isfinite(vs).all():
+            raise ValueError(node['name'])
+        # glTF Y-up to project Z-up
+        yield node['name'], vs[:, :, [0, 2, 1]] * np.array([1, -1, 1], dtype='f')
+
+
+def gltf_camera(name, w, h, params, ortho):
+    eye, right, up, forward = np.array(params[:12]).reshape(4, 3)
+    span, sx, sy, near = params[12:]
+    aspect = w / h
+    matrix = np.eye(4)
+    matrix[:3] = np.column_stack((right, up, -forward, eye))[[0,2,1]]
+    matrix[2] *= -1
+    config = dict(name=name, extras=dict(shiftX=sx, shiftY=sy, width=w, height=h))
+    if ortho:
+        config.update(type='orthographic', orthographic=dict(
+            xmag=span/2, ymag=span/(2*aspect), znear=near, zfar=500))
+    else:
+        config.update(type='perspective', perspective=dict(
+            aspectRatio=aspect, yfov=2*math.atan(span/(2*aspect)), znear=near, zfar=500))
+    return config, matrix.flatten(order='F').tolist()
+
+
+def scout_scene(doc, binary, panes, views, path):
+    # Keep the original mesh indices. The review uses the JSON cameras, never a .pipe light rig.
+    nodes = [n for n in doc['nodes'] if 'mesh' in n]
+    roots = [i for i, n in enumerate(nodes) if n['name'] not in panes]
+    if any(n['name'] == 'Glazing' for n in nodes):
+        raise ValueError('Glazing é reservado para o grupo de vidros do Scout')
+    if panes:
+        roots.append(len(nodes))
+        nodes.append(dict(name='Glazing', children=[i for i,n in enumerate(nodes) if n['name'] in panes]))
+    doc.update(nodes=nodes, scenes=[dict(nodes=roots)], scene=0)
+    doc['cameras'] = []
+    for name, _, w, h, (params, ortho) in views:
+        config, matrix = gltf_camera(name, w, h, params, ortho)
+        roots.append(len(nodes))
+        nodes.append(dict(name=name, camera=len(doc['cameras']), matrix=matrix))
+        doc['cameras'].append(config)
+    doc.pop('extensions', None)
+    for key in ('extensionsUsed', 'extensionsRequired'):
+        if key in doc:
+            doc[key] = [x for x in doc[key] if x != 'KHR_lights_punctual']
+            if not doc[key]:
+                del doc[key]
+    header = json.dumps(doc, separators=(',', ':')).encode()
+    header += b' ' * (-len(header) % 4)
+    path.write_bytes(struct.pack('<4sIII4s', b'glTF', 2, 28+len(header)+len(binary),
+                                 len(header), b'JSON') + header +
+                     struct.pack('<I4s', len(binary), b'BIN\0') + binary)
+
+
+def render(work, meshes, selected):
+    if not selected:
+        return
+    mesh = np.concatenate(meshes).astype('<f4', copy=False)
+    with (work / 'rays.bin').open('wb') as f:
+        f.write(struct.pack('<I', len(mesh)))
+        mesh.tofile(f)
+        for _, _, w, h, (params, ortho) in selected:
+            f.write(struct.pack('<16f3I', *params, w, h, ortho))
+    with (work / 'rays.bin').open('rb') as f:
+        result = subprocess.run([work / 'clay'], stdin=f, stdout=subprocess.PIPE, check=True)
+    offset = 0
+    for _, key, w, h, _ in selected:
+        grey = np.frombuffer(result.stdout, 'u1', w*h, offset).reshape(h,w)
+        offset += w*h
+        rgb = np.stack([grey, grey*.99, grey*.96], axis=2).astype('u1')
+        Image.fromarray(rgb).save(work / (key+'.png'))
+
+
+def build(job, work):
+    views = list(shots(job))
+    src = Path(job['pipe'])
+    shutil.copyfile(src, work / 'ambiente.pipe')
+    bob = shutil.which(os.environ.get('BOB', 'bob'))
+    if not bob:
+        raise RuntimeError('Defina BOB com o caminho do executável')
+    result = subprocess.run([str(Path(bob).resolve()), 'eval', '--json', '--scene', '--out',
+                             'bob.glb', 'ambiente.pipe'], cwd=work, stdout=subprocess.PIPE)
+    if not result.stdout:
+        result.check_returncode()
+    report = json.loads(result.stdout)
+    if result.returncode or not report['ok']:
+        raise ValueError(f"Bob: {report.get('error', result.returncode)}")
+    parts = report['parts']
+    bad = [k for k, v in parts.items() if not v['watertight']
+           or not math.isfinite(v['volume']) or v['volume'] <= 0]
+    if not parts or bad:
+        raise ValueError(f'Sólidos inválidos ou cena vazia: {bad[:10]}')
+    doc, binary = read_glb(work / 'bob.glb')
+    meshes = dict(triangles(doc, binary))
+    if meshes.keys() != parts.keys() or len(meshes) != len(doc['meshes']):
+        raise ValueError('Inventário do Bob divergente do GLB')
+    if meshes.keys() & job['cameras'].keys():
+        raise ValueError('Não use nomes de câmeras em peças')
+    panes = set(job['glass_materials'])
+    if panes - meshes.keys() or panes == meshes.keys():
+        raise ValueError('Verifique os nomes das lâminas de vidro')
+    print(f'Bob: {len(meshes)} sólidos. Vidros: {len(panes)}.', flush=True)
+    scout_scene(doc, binary, panes, views, work / 'ambiente.glb')
+    (work / 'solidos.json').write_text(json.dumps(parts, ensure_ascii=False))
+    (work / 'cameras.json').write_text(json.dumps(job['cameras'], indent=2))
+    subprocess.run(['g++', '-std=c++17', '-O3', '-fopenmp', ROOT / 'clay.cpp',
+                    '-l:libembree4.so.4', '-o', work / 'clay'], check=True)
+    split = len(views) - len(BOARD)
+    render(work, list(meshes.values()), views[:split])
+    render(work, [m for k, m in meshes.items() if k not in panes], views[split:])

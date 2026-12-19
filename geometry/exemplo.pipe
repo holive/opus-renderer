@@ -1,0 +1,7 @@
+# Armário em metros. XY é a planta, Z é a altura.
+lateral_e = box(0.018,0.55,0.72,at=(-0.391,0,0.46))
+lateral_d = box(0.018,0.55,0.72,at=(0.391,0,0.46))
+base = box(0.764,0.55,0.018,at=(0,0,0.109))
+prateleira = box(0.764,0.51,0.018,at=(0,0,0.46))
+tampo = box(0.84,0.60,0.03,at=(0,0,0.835)) | bevel(all,0.002,segs=3)
+vidro = box(0.796,0.006,0.716,at=(0,-0.280,0.46)) | mat("glass")
