@@ -1,8 +1,10 @@
-# Turn a room photo into an editable 3D model with ChatGPT
+# Reconstruct a room in 3D with ChatGPT
 
-Build the room once, then render it from different angles. Move the camera and the cabinets stay in place. Widen a shelf in the model and every new view shows the same change.
+Use the same workflow for each room. ChatGPT builds an editable 3D scene from your photos and matches a camera to each view. The review script checks that each solid is closed and has positive volume.
 
-Use a *clay render* to guide ChatGPT when you generate a new image. Its plain matte surfaces make the shapes and proportions easy to see.
+You get fast *clay previews* with a plain matte finish. Each comparison shows the original photo, the preview and a 50% overlay. If the edge of a counter or a window frame doesn't line up, you can see where to adjust the model or camera.
+
+Open the scene in [Scout](scout/README.md#public-viewer) to inspect it from any angle in your browser. Save the views and render them again after each edit.
 
 ## One kitchen, two views
 
