@@ -1,67 +1,68 @@
-# Opus 3D
+# De uma foto a uma cena 3D em clay com o ChatGPT
 
-O Opus transforma referências de interiores em um modelo editável, uma prancha para conferir a geometria e imagens com materiais e iluminação. **O V2 é o único motor de renderização final do projeto.** Ele usa o Embree para traçar raios na CPU.
+Anexe uma foto de um ambiente e peça ao ChatGPT que reconstrua a cena em 3D. Você recebe um **modelo editável** que pode explorar de outros ângulos. O acabamento *clay* usa um tom neutro para destacar volumes, juntas e profundidades.
 
-| Etapa | Ferramenta | Resultado |
-| --- | --- | --- |
-| Modelagem | [Bob](geometry/README.md) | O comando `bob eval` avalia o script `.pipe`, verifica os sólidos e gera a geometria do GLB. |
-| Conferência | [Passe em clay com Embree](geometry/clay.cpp) | Vistas neutras com oclusão de contato e realce de arestas para conferir portas, frestas e alinhamentos. |
-| Enquadramento opcional | [Opus Scout](scout/README.md) | Escolha de câmeras no navegador e exportação em JSON. |
-| Imagem final | [Opus Renderer V2](geometry/README.md#imagens-com-o-v2) | PNGs com materiais, sombras suaves, reflexos, refração no vidro e luz rebatida aproximada. |
+## Uma foto, dois ângulos
 
-**Use o Bob exclusivamente para geometria.** O fluxo do Opus não usa `bob render` nem `bob eval --render`. As imagens estáticas de projetos novos dispensam o Blender. O [filme da cozinha](#filme-da-cozinha) tem cena e animação próprias.
+A partir de [uma única fotografia de cozinha](https://assets.rentsync.com/bleury1124_serra/panels/building-images/files/768/1727368042987_826_gorini_BB.jpg), o ChatGPT modelou os armários, os eletrodomésticos e os objetos de bancada. As duas imagens abaixo mostram a mesma cena de 804 sólidos. Só a câmera mudou.
 
-## Teste rápido com a cozinha
+| Enquadramento da foto | Vista pela esquerda |
+| --- | --- |
+| [![Cozinha em clay no ângulo da foto, com a geladeira parcialmente visível](docs/clay-referencia.png)](docs/clay-referencia.png) | [![Vista lateral da mesma cozinha, com a geladeira inteira e a profundidade dos armários](docs/clay-lateral.png)](docs/clay-lateral.png) |
 
-Configure o [Bob e as dependências para Linux x86-64](geometry/README.md#reproduzir-a-cozinha). Execute na raiz do repositório, com pastas de saída novas. Se já gerou a prancha ao seguir o guia de instalação, execute apenas o segundo comando.
+A foto mostra apenas parte da geladeira. Na vista lateral, a largura completa e a profundidade são estimativas. Uma segunda foto ou uma medida conhecida ajuda a conferir essas proporções. **Valide as medidas no local antes de usar o modelo para fabricação.**
+
+## Como testar com sua foto
+
+Use uma sessão do ChatGPT com acesso a este repositório e a um ambiente que possa executar os [programas necessários](geometry/README.md#reproduzir-a-cozinha). Anexe a foto, inclua as medidas que souber e envie este pedido.
+
+> Leia o AGENTS.md e o guia de geometria deste repositório. Reconstrua o ambiente da foto em uma única cena 3D editável. Use Bob para modelar e Embree para gerar as vistas em clay. Ajuste a câmera ao enquadramento da foto, compare as duas imagens por sobreposição e corrija os desalinhamentos. Entregue o GLB, o arquivo .pipe, o projeto.json, a comparação e uma prancha com frente, esquerda, direita e um detalhe. Indique quais medidas e partes ocultas você estimou.
+
+Para começar, uma vista geral basta. Se tiver mais referências do mesmo ambiente, envie também as outras fotos ou a planta. Para cada vista, o ChatGPT ajusta uma câmera no mesmo modelo.
+
+## Como conferir o resultado
+
+1. Abra `comparacao_ref_01.png`. Compare a foto, o clay e a sobreposição de 50%. Confira se as quinas, a bancada e os vãos coincidem.
+2. Veja `prancha.png` para conferir a frente, os dois lados e um detalhe. Procure peças soltas, sobreposições e folgas inesperadas.
+3. Abra `ambiente.glb` no [Scout Web](scout/README.md#public-viewer) para mover a câmera e salvar novos enquadramentos.
+4. Para revisar a geometria, edite `ambiente.pipe`. Guarde o `projeto.json` com as referências e o script que ele indica. O arquivo `solidos.json` reúne as verificações de cada peça.
+
+## Como reproduzir localmente
+
+O ChatGPT interpreta a foto, escreve o modelo em `.pipe` e configura as câmeras em `projeto.json`. O comando `review.py` recebe esses arquivos já preparados. Ele usa `bob eval` exclusivamente para gerar e verificar a geometria. O [passe em clay](geometry/clay.cpp) traça raios com Embree e realça as arestas. A revisão dispensa Blender e GPU.
+
+### Testar a instalação
+
+Siga o [guia de instalação para Linux x86-64](geometry/README.md#reproduzir-a-cozinha). O comando abaixo usa a cozinha de demonstração incluída no repositório, diferente do exemplo fotográfico acima. Execute-o uma vez na raiz do projeto.
 
 ```bash
 python3 geometry/review.py --demo --out projects/demo/bob
-python3 geometry/render_v2.py projects/demo/bob/ambiente.glb --materials geometry/demo/finishes.json --out projects/demo/v2
 ```
 
-O primeiro comando gera o modelo e a prancha em `projects/demo/bob/prancha.png`. O segundo usa as quatro câmeras do GLB e salva os PNGs e o `manifest.json` em `projects/demo/v2/`.
+### Revisar um ambiente novo
 
-| Conferência em clay com Embree | Imagem final com V2 |
-| --- | --- |
-| [![Prancha com quatro vistas da cozinha](geometry/cozinha-bob.jpg)](geometry/cozinha-bob.jpg) | [![Vista lateral da cozinha com luz do dia](docs/bob-daylight.jpg)](docs/bob-daylight.jpg) |
-
-## Novo ambiente
-
-Comece com fotos ou renders do mesmo ambiente e, se houver, a planta baixa. Uma única vista também serve. Registre as medidas e partes ocultas que precisaram ser estimadas.
-
-[Guia de modelagem](geometry/README.md#novo-ambiente) · [Instruções para uma sessão nova](geometry/Opus-Geometria.txt)
-
-> Leia geometry/Opus-Geometria.txt no repositório holive/opus-renderer e reconstrua o ambiente dos anexos. Use Bob para a geometria e Embree para a revisão em clay. Entregue o .pipe editável, o projeto.json, o GLB, a prancha e as comparações com as referências.
-
-A prancha mostra frente, dois lados e um detalhe construtivo. Depois de aprovar a geometria, renderize o `ambiente.glb` da revisão. Por exemplo, para a segunda revisão de uma sala, execute
+Siga o [guia de modelagem](geometry/README.md#novo-ambiente). Salve `projeto.json`, o script `.pipe` e as fotos em `projects/cozinha/`. Use o [JSON de exemplo](geometry/exemplo-bob.json) e o [script de exemplo](geometry/exemplo.pipe) como referência. Se tiver apenas uma foto, mantenha só a entrada dessa vista em `referencias` e confira os caminhos dos arquivos.
 
 ```bash
-python3 geometry/render_v2.py projects/sala/r02/ambiente.glb --out projects/sala/v2
+python3 geometry/review.py projects/cozinha/projeto.json --check
+python3 geometry/review.py projects/cozinha/projeto.json --out projects/cozinha/r01
 ```
 
-- Sem `--materials`, o V2 usa os materiais do GLB. Para personalizá-los, crie uma [paleta do ambiente](geometry/README.md#acabamentos). A paleta da demonstração depende dos nomes das peças daquela cozinha.
-- O modo padrão `realistic` simula luz do dia. Ajuste a direção com `--daylight X Y Z` ou use `--quality studio` para reproduzir a [iluminação de estúdio](docs/bob-v2.jpg).
-- Para testar uma câmera rapidamente, acrescente `--shot 2 --size 640 --samples 4`. Para usar as câmeras escolhidas no Scout, acrescente `--scout Opus-Cameras.json` e use o mesmo GLB que gerou esse JSON.
+O primeiro comando confere o inventário das referências. O segundo gera o GLB, as imagens e o relatório dos sólidos. Após fazer ajustes, troque `r01` por `r02` para preservar a primeira revisão.
 
-## Escolha de câmeras no Scout
+## Depois da aprovação do clay
 
-O [Scout Web](scout/README.md#public-viewer) abre um GLB localmente e permite exportar os enquadramentos. Para ver os materiais enquanto ajusta a câmera, use o [Scout local com V2](scout/README.md#local-v2-preview). Depois do teste rápido, execute
+O **V2** é o único motor de renderização final. Ele também usa Embree e acrescenta materiais, luz do dia, sombras suaves, reflexos e refração. Veja o [exemplo com luz do dia](docs/bob-daylight.jpg) e a [versão de estúdio](docs/bob-v2.jpg).
 
-```bash
-(cd scout && npm ci && node web/pack.mjs)
-python3 geometry/preview_v2.py projects/demo/bob/ambiente.glb --materials geometry/demo/finishes.json
-```
-
-Abra o endereço impresso no terminal no mesmo computador. Ao mover a câmera, você vê o modelo em clay no navegador. Quando a câmera para, o V2 mostra uma prévia de 440 px e depois uma imagem de 1280 px no lado maior. Use Ctrl+C para encerrar.
-
-Para projetos existentes em Blender, o Scout também gera um [HTML autônomo](scout/README.md#build-another-environment) e [importa as câmeras em uma cópia do projeto](scout/README.md#bring-shots-into-blender).
-
-## Desempenho e testes
-
-O Opus reutiliza os executáveis de clay e V2. O V2 prepara a geometria uma vez por lote de câmeras ou sessão local do Scout. Veja como [medir o desempenho](geometry/README.md#desempenho) e [executar os testes de regressão](geometry/README.md#compatibilidade-e-testes).
+- [Renderizar o GLB com materiais e câmeras do projeto](geometry/README.md#imagens-com-o-v2)
+- [Ajustar a câmera com prévias progressivas no Scout local](scout/README.md#local-v2-preview)
+- [Abrir um projeto do Blender no visualizador offline](scout/README.md#build-another-environment) e [importar os enquadramentos](scout/README.md#bring-shots-into-blender)
+- [Medir o desempenho](geometry/README.md#desempenho) e [executar os testes de regressão](geometry/README.md#compatibilidade-e-testes)
 
 ## Filme da cozinha
+
+<details>
+<summary>Reproduzir ou editar a animação de demonstração do V2</summary>
 
 **Kitchen 02** · Vertical · 1080 × 1920 · 24 fps · 15 segundos
 
@@ -78,7 +79,7 @@ bash start.sh v2
 python3 encode.py
 ```
 
-O primeiro comando compila o V2 e gera os quadros PPM com o passe de obturador. O segundo produz `Opus-Kitchen-V2.mp4` e `Opus-Kitchen-V2.png`. A imagem corresponde ao momento anterior à aproximação final da câmera.
+O primeiro comando compila o V2 e gera os quadros PPM com o passe de obturador. O segundo salva o vídeo em MP4 e uma imagem em PNG na raiz do projeto. A imagem corresponde ao momento anterior à aproximação final da câmera.
 
 ### Conferir um quadro
 
@@ -92,10 +93,12 @@ O resultado é `frames/191.ppm`, com 14 raios de oclusão por pixel elegível. O
 
 ### Editar a cena do filme
 
-**O comando abaixo sobrescreve `Opus-Kitchen.blend` e `k.bin`.** Guarde uma cópia de alterações manuais. Edições feitas na interface do Blender não atualizam automaticamente o cache do V2. Para alterar a cena, edite `scene.py` e regenere os arquivos com Blender 4.3.2.
+**O comando abaixo sobrescreve o arquivo `.blend` da cozinha e o cache `k.bin` na raiz do projeto.** Guarde uma cópia de alterações manuais. Edições feitas na interface do Blender não atualizam automaticamente o cache do V2. Para alterar a cena, edite `scene.py` e regenere os arquivos com Blender 4.3.2.
 
 ```bash
 blender -b -P scene.py
 ```
 
 Algumas luzes, reflexos e máscaras do filme usam coordenadas específicas desta cozinha. Se mover os armários ou as janelas, reveja esses cálculos em `render.cpp`. Para recriar a trilha `Score.wav`, use `score.py` com NumPy e SciPy.
+
+</details>
