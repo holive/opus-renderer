@@ -97,7 +97,7 @@ def main():
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         work = Path(tmp)
         if args.demo and not bob:
-            run(blender, '-b', '--python-exit-code', '1', '-P', ROOT.parent / 'v1/scene.py', cwd=work)
+            run(blender, '-b', '--python-exit-code', '1', '-P', ROOT / 'fixtures/kitchen_reference.py', cwd=work)
             job['blend'] = str(work / 'Opus-Kitchen.blend')
         if not bob and not Path(job['blend']).is_file():
             raise FileNotFoundError(job['blend'])

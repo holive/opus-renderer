@@ -14,50 +14,11 @@ O ponto de partida são renders ou fotos de vários ângulos do mesmo ambiente, 
 
 [Escolha de ângulos pelo navegador](scout/README.md) · [Prévia](scout/preview.jpg)
 
-Abra o ambiente.glb da revisão Bob no Scout Web. Para o fluxo Blender, execute `bash scout/build.sh --kitchen` para gerar a cozinha em um HTML offline. Para outra cena, use `bash scout/build.sh projects/sala/ambiente.blend "Sala"`. O cliente pode devolver as câmeras em JSON. O importador cria uma cena vinculada no Blender para cada enquadramento. A cozinha original também aceita imagens estáticas pelo V1.
+Abra o ambiente.glb da revisão Bob no Scout Web. Para o fluxo Blender, execute `bash scout/build.sh --kitchen` para gerar a cozinha em um HTML offline. Para outra cena, use `bash scout/build.sh projects/sala/ambiente.blend "Sala"`. O cliente pode devolver as câmeras em JSON. O importador cria uma cena vinculada no Blender para cada enquadramento.
 
-## 3 · Opus Renderer
+## 3 · Opus Renderer V2
 
-O fluxo de vídeo abaixo é específico da cozinha original. Projetos novos passam primeiro pela revisão de geometria.
-
-**V1 is the default for the kitchen Story.** Run from the repository root on Linux.
-
-| Command | Output |
-| --- | --- |
-| `bash start.sh` or `bash start.sh v1` | Original 15-second V1 film with sound in `v1/` |
-| `bash start.sh v1 --frame 359` | Single V1 frame at `v1/frames/359.png` |
-| `bash start.sh v7` | Optional opening and closing stills in `.opus-v7/lab/` |
-| `bash start.sh v2` then `python3 encode.py` | V2 film with the alternate ending |
-
-## V1 · Original kitchen
-
-The default builds the Blender scene, compiles the original C++ renderer,
-renders 360 frames at 1080 × 1920, applies the shutter pass and encodes
-both `v1/Opus-Kitchen-Story.mp4` and `v1/Opus-Kitchen-HEVC.mp4` at 24 fps.
-No separate encoding command is needed. Single frames use zero-based
-indices 0–359 and skip the shutter, audio and video encoding steps.
-
-Use Blender 4.3.2, Python 3 with NumPy and SciPy, GCC with OpenMP, the
-Embree 4 runtime (libembree4.so.4) and FFmpeg with libx264, libx265 and
-AAC. Allow 6 GB of working space. Edit `v1/scene.py` for scene changes.
-Each run regenerates `v1/Opus-Kitchen.blend` and `v1/k.bin`. Save any
-manual Blender edits elsewhere. The root scene and cache belong to V2.
-
-## V7 · Optional stills
-
-The launcher extracts the local `origin/photo-v7` snapshot with Git and tar
-into `.opus-v7/`. It falls back to a local `photo-v7` branch. This leaves
-your current checkout in place. For a single-branch clone, fetch it first.
-
-```bash
-git fetch origin photo-v7:refs/remotes/origin/photo-v7
-WIDTH=360 SPP=8 bash start.sh v7
-```
-
-Omit WIDTH and SPP for final settings. V7 uses Blender’s courtyard HDRI
-and procedural oak by default. See the [V7 branch and setup notes](https://github.com/holive/opus-renderer/tree/photo-v7/v7)
-for HDRI paths, an optional wood photograph and shading details. This
-option renders two stills. The original V1 film stays in its own folder.
+Run `bash start.sh` (or `bash start.sh v2`) followed by `python3 encode.py` from the repository root. The film uses the supplied kitchen cache. Keep new project files under `projects/`.
 
 ## V2 · Kitchen 02
 

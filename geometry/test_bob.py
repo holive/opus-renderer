@@ -227,7 +227,7 @@ class KitchenTests(unittest.TestCase):
             self.assertGreater(coverage(b,a),.85)
             self.assertLess(coverage(a,np.roll(b,12,axis=1)),.90)
         subprocess.run([os.environ.get('BLENDER','blender'),'-b','--python-exit-code','1',
-                        '-P',ROOT.parent/'v1/scene.py'],cwd=self.base,check=True)
+                        '-P',ROOT/'fixtures/kitchen_reference.py'],cwd=self.base,check=True)
         original = original_bounds(self.base/'k.bin')
         meshes = dict(triangles(*read_glb(self.out/'ambiente.glb')))
         self.assertEqual({int(n.split('_')[-1]) for n in meshes},set(original))

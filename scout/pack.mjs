@@ -10,7 +10,7 @@ const read=file=>fs.readFileSync(file,'utf8')
 const info=JSON.parse(read('dist/scene.json'))
 info.title=process.argv[2]||'Ambiente'
 if(process.argv.includes('--kitchen')){
- info.preset='kitchen-v1'
+ info.preset='kitchen-v2'
  fs.writeFileSync('dist/scene.json',JSON.stringify({...JSON.parse(read('dist/scene.json')),preset:info.preset}))
  const view=(name,position,target,focal,aspect=16/9)=>({name,position,target,focal,aspect,near:.04,shift:0,shiftX:0,glass:false})
  info.cameras=[

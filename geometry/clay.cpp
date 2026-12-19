@@ -1,4 +1,4 @@
-// Static clay pass. Same Embree 4 C ABI as v1/render.cpp. No film cache.
+// Static clay pass. Same Embree 4 C ABI as render.cpp. No film cache.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>

@@ -48,6 +48,6 @@ python3 -m unittest discover -s geometry -v
 OPUS_PARITY=1 python3 -m unittest discover -s geometry -v
 ```
 
-A comparação completa recria a V1, confere os IDs visíveis e as seis extremidades das 672 caixas com tolerância de 0,01 mm. Para cada câmera, exige que mais de 90% das bordas fortes do Workbench tenham correspondência em até três pixels no clay e mais de 85% no sentido inverso. O teste desloca a imagem 12 pixels para verificar a sensibilidade. Os limites comparam contornos, sem exigir iluminação idêntica. A suíte também reabre a cópia .blend do armário, confere o recorte da planta e testa o vidro e as sobreposições.
+A comparação completa recria a cena de referência de [fixtures](fixtures/kitchen_reference.py), confere os IDs visíveis e as seis extremidades das 672 caixas com tolerância de 0,01 mm. Para cada câmera, exige que mais de 90% das bordas fortes do Workbench tenham correspondência em até três pixels no clay e mais de 85% no sentido inverso. O teste desloca a imagem 12 pixels para verificar a sensibilidade. Os limites comparam contornos, sem exigir iluminação idêntica. A suíte também reabre a cópia .blend do armário, confere o recorte da planta e testa o vidro e as sobreposições.
 
-O GLB é uma cena estática. A geração de k.bin, a animação e os materiais do filme continuam na V1. Executar `bash start.sh` produz a cozinha original.
+O GLB é uma cena estática. A geração de k.bin, a animação e os materiais do filme usam o V2 na raiz. Executar `bash start.sh` produz a cozinha original.
