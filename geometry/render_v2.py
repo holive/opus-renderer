@@ -1,0 +1,227 @@
+"""Render a static Opus Bob review with V2, from its calibrated cameras or a Scout export."""
+import argparse
+from fnmatch import fnmatchcase
+import hashlib
+import json
+import math
+from pathlib import Path
+import re
+import struct
+import subprocess
+import tempfile
+
+import numpy as np
+from PIL import Image
+
+from bob_review import ROOT, camera, parse_glb, triangles
+
+FINISH = dict(plain=0, wall=1, wood=2, wood_horizontal=3, stone=4, tile=5,
+              reeded=6, glass=7, light=8, metal=9, sky=10, floor=12)
+
+
+def bounded(value, lo, hi):
+    if type(value) not in (int, float) or not lo <= value <= hi:
+        raise ValueError(f'Expected a number in [{lo}, {hi}]')
+    return value
+
+
+def color(values):
+    r, g, b = values
+    return tuple(bounded(v, 0, 1) for v in (r, g, b))
+
+
+def material(src):
+    pbr = src['pbrMetallicRoughness']
+    rgb = color(pbr['baseColorFactor'][:3])
+    metallic = bounded(pbr['metallicFactor'], 0, 1)
+    rough = bounded(pbr['roughnessFactor'], 0, 1)
+    trans = src.get('extensions', {}).get('KHR_materials_transmission', {})
+    emission = color(src.get('emissiveFactor', [0]*3))
+    if any(emission):
+        return (*emission, 0, FINISH['light'])
+    if trans.get('transmissionFactor', 0) > 0:
+        return (*rgb, .05, FINISH['glass'])
+    wood = src.get('extras', {}).get('bob_shader') == 'wood'
+    kind = 'metal' if metallic > .5 else 'wood' if wood else 'plain'
+    spec = (.04 + .82*metallic) * (1 - .7*rough)
+    return (*rgb, spec, FINISH[kind])
+
+
+def overrides(path, names):
+    if not path:
+        return {}
+    data = json.loads(path.read_text(encoding='utf8'))
+    palette, assignments = {}, {}
+    for key, item in data['materials'].items():
+        hex_color = item['color']
+        if not re.fullmatch('#[0-9a-fA-F]{6}', hex_color):
+            raise ValueError(f'Invalid #RRGGBB color for {key}')
+        rgb = [(v/255)**2.2 for v in bytes.fromhex(hex_color[1:])]
+        palette[key] = (*rgb, bounded(item.get('specular', .03), 0, 1),
+                        FINISH[item.get('finish', 'plain')])
+    for pattern, key in data['parts'].items():
+        matches = ([pattern] if pattern in names else
+                   [n for n in names if fnmatchcase(n, pattern)])
+        if not matches:
+            raise ValueError(f'No part matches {pattern}')
+        for name in matches:
+            assignments[name] = palette[key]
+    return assignments
+
+
+def write_cache(work, doc, binary, finishes):
+    # V2's in-memory layout is little endian. Use one identity group and
+    # a static pose; the primary rays get the calibrated projection separately.
+    nodes = [n for n in doc['nodes'] if 'mesh' in n]
+    names = {n['name'] for n in nodes}
+    indices = [n['mesh'] for n in nodes]
+    if (not names or len(names) != len(nodes) or
+            any(type(i) is not int for i in indices) or
+            sorted(indices) != list(range(len(doc['meshes'])))):
+        raise ValueError('Expected named, distinct Bob meshes')
+    for n in doc['nodes']:
+        if 'children' in n and (n.get('name') != 'Glazing' or set(n) != {'name','children'}):
+            raise ValueError('Unsupported group transform')
+    custom = overrides(finishes, names)
+    items, count = [], 0
+    for name, points, ns, prim in triangles(doc, binary, normals=True):
+        count += len(points)
+        if count > 3000000 or np.abs(points).max() > 1e6:
+            raise ValueError('Scene exceeds the static review limits')
+        style = custom.get(name) or material(doc['materials'][prim['material']])
+        items.append((points, ns, style))
+    with (work/'k.bin').open('wb') as f:
+        f.write(struct.pack('<3i', len(items), 1, len(items)))
+        for _, _, style in items:
+            f.write(struct.pack('<5f', *style))
+        for i, (points, ns, _) in enumerate(items):
+            f.write(struct.pack('<4i', 0, i, 3*len(points), len(points)))
+            f.write(points.astype('<f4', copy=False).tobytes())
+            f.write(np.arange(3*len(points), dtype='<i4').tobytes())
+            f.write(ns.astype('<f4', copy=False).tobytes())
+        f.write(struct.pack('<14f', 0,-1,0, 0,0,0, 36, 0,0,0,0, 1,1,1)*360)
+    return count
+
+
+def embedded(doc):
+    for node in doc['nodes']:
+        if 'camera' not in node:
+            continue
+        cam = doc['cameras'][node['camera']]
+        ext = cam['extras']
+        ratio = ext['width']/ext['height']
+        matrix = np.asarray(node['matrix'], dtype=float).reshape((4,4), order='F')
+        # glTF camera axes are +X right, +Y up and -Z forward.
+        axes = matrix[[0,2,1], :]*np.array([[1],[-1],[1]])
+        basis = axes[:, :3]
+        if (not np.isfinite(matrix).all() or not np.allclose(matrix[3], [0,0,0,1]) or
+                not np.allclose(basis.T @ basis, np.eye(3), atol=1e-5) or np.linalg.det(basis) < 0):
+            raise ValueError('Invalid camera matrix')
+        right, up, back, eye = axes.T
+        params = dict(eye=eye, target=eye-back, up=up, shift=[ext['shiftX'],ext['shiftY']])
+        lens = cam[cam['type']]
+        params['near'] = lens['znear']
+        if cam['type']=='orthographic':
+            params['ortho'] = 2*lens['xmag']
+        else:
+            params['lens'] = 18/(ratio*math.tan(lens['yfov']/2))
+        yield node['name'], ratio, camera(params)
+
+
+def scout(path, scene_id):
+    data = json.loads(path.read_text(encoding='utf8'))
+    if data['sceneId'] != scene_id:
+        raise ValueError('Scout sceneId does not match this GLB')
+    required = dict(format='opus-scout/1', frame=None, metersPerUnit=1,
+                    units='meters', up='Z', sensorFit='AUTO', sensorMM=36, far=500)
+    if any(data[k] != value for k,value in required.items()):
+        raise ValueError('Use a static, metre-scale Scout Web export')
+    if not 1 <= len(data['shots']) <= 100:
+        raise ValueError('Choose 1 to 100 Scout shots')
+    for shot in data['shots']:
+        name = shot['name']
+        if not isinstance(name, str) or not name.strip() or len(name) > 120:
+            raise ValueError('Invalid Scout camera name')
+        for key in ('position', 'target'):
+            point = shot[key]
+            if (not isinstance(point, list) or len(point) != 3 or
+                    any(type(x) not in (int, float) or not abs(x) < 1e6 for x in point)):
+                raise ValueError('Invalid Scout coordinates')
+        delta = np.subtract(shot['target'], shot['position'])
+        length = np.linalg.norm(delta)
+        if length < .001 or abs(delta[2]) > .9999*length:
+            raise ValueError('Invalid Scout direction')
+        ratio = bounded(shot['aspect'], .05, 20)
+        # Scout measures focal length and shifts on the longer edge.
+        gate = min(1, ratio)
+        shifts = [bounded(shot[k], -5, 5)/gate for k in ('shiftX','shift')]
+        params = dict(eye=shot['position'], target=shot['target'], shift=shifts,
+                      lens=bounded(shot['focal'], 1, 1000)/gate,
+                      near=bounded(shot['near'], .001, 499))
+        yield name, ratio, camera(params)
+
+
+def render(args):
+    out = args.out.resolve()
+    if out.exists() and (not out.is_dir() or any(out.iterdir())):
+        raise ValueError('Choose a new or empty output directory')
+    if args.glb.stat().st_size > 100*1024**2:
+        raise ValueError('GLB exceeds 100 MiB')
+    data = args.glb.read_bytes()
+    scene_id = hashlib.sha256(data).hexdigest()[:24]
+    doc, binary = parse_glb(data)
+    views = scout(args.scout, scene_id) if args.scout else embedded(doc)
+    shots, stream = [], bytearray()
+    for i,(name, ratio, (params, ortho)) in enumerate(views, 1):
+        if args.shot is not None and args.shot != i:
+            continue
+        if not np.isfinite(params).all() or max(map(abs,params)) > 1e6:
+            raise ValueError('Camera outside supported range')
+        bounded(ratio, .05, 20)
+        w = math.floor(args.size*min(1, ratio) + .5)
+        h = math.floor(args.size/max(1, ratio) + .5)
+        stream.extend(struct.pack('<16f3i', *params, w,h,ortho))
+        shots.append(dict(index=i, name=name, file=f'{i:03d}.png', width=w, height=h))
+    if not shots:
+        raise ValueError('Camera not found. Use an Opus review GLB or matching Scout export.')
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=out.parent) as folder:
+        work = Path(folder)
+        count = write_cache(work, doc, binary, args.materials)
+        subprocess.run(['g++','-std=c++17','-O3','-fopenmp','-DOPUS_BOB',
+                        ROOT.parent/'render.cpp','-l:libembree4.so.4','-o',work/'render'],check=True)
+        subprocess.run([work/'render',str(args.samples)], input=stream, cwd=work, check=True)
+        staged = work/'result'
+        staged.mkdir()
+        for index, shot in enumerate(shots, 1):
+            with Image.open(work/f'{index}.ppm') as image:
+                if image.size != (shot['width'],shot['height']):
+                    raise ValueError('Unexpected frame dimensions')
+                image.save(staged/shot['file'])
+        manifest = dict(sceneId=scene_id, parts=len(doc['meshes']), triangles=count, shots=shots)
+        (staged/'manifest.json').write_text(json.dumps(manifest, indent=2, ensure_ascii=False)+'\n')
+        staged.rename(out)
+    print(out/'manifest.json')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('glb',type=Path)
+    parser.add_argument('--out',type=Path,required=True)
+    parser.add_argument('--scout',type=Path)
+    parser.add_argument('--materials',type=Path)
+    parser.add_argument('--shot',type=int,help='One-based shot index, default all')
+    parser.add_argument('--size',type=int,default=1920,help='Long edge in pixels, 64–4096')
+    parser.add_argument('--samples',type=int,default=14,help='Ambient rays, 1–128')
+    args=parser.parse_args()
+    try:
+        bounded(args.size,64,4096)
+        bounded(args.samples,1,128)
+        render(args)
+    except (ValueError, OSError, KeyError, IndexError, TypeError, ArithmeticError,
+            AttributeError, struct.error, subprocess.CalledProcessError) as error:
+        parser.error(str(error))
+
+
+if __name__ == '__main__':
+    main()

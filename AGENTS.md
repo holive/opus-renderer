@@ -4,6 +4,8 @@ Quando a tarefa for criar ou revisar geometria a partir de fotos, renders, print
 
 A entrega padrão dessa etapa inclui a fonte editável e o GLB com a prancha em clay e as comparações. Trate as referências do cliente como arquivos de projeto locais em `projects/`. A cozinha de referência em geometry/fixtures serve para testar a prancha. Use-o como geometria apenas quando a tarefa pedir essa cozinha.
 
+Para imagens com materiais de um ambiente Bob, use geometry/render_v2.py com o ambiente.glb aprovado. Se houver câmeras do Scout, passe o JSON correspondente com --scout. Use a paleta do próprio projeto.
+
 Para o filme da cozinha, use o V2. O cache k.bin da raiz pertence a essa cena. Não rode o gerador da cozinha sobre uma reconstrução nova.
 
-Para seleção de câmeras no navegador, consulte [scout/README.md](scout/README.md). Use o GLB do Bob no Scout Web ou entregue o HTML autônomo gerado com o .blend correto. Ao receber o JSON do Scout, use o modelo de origem correspondente e importe as câmeras em uma cópia nova.
+Para seleção de câmeras no navegador, consulte [scout/README.md](scout/README.md). Use o GLB do Bob no Scout Web ou entregue o HTML autônomo gerado com o .blend correto. Para importar o JSON do Scout no Blender, use o modelo de origem correspondente e importe as câmeras em uma cópia nova.

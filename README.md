@@ -18,7 +18,16 @@ Abra o ambiente.glb da revisão Bob no Scout Web. Para o fluxo Blender, execute 
 
 ## 3 · Opus Renderer V2
 
-Run `bash start.sh` (or `bash start.sh v2`) followed by `python3 encode.py` from the repository root. The film uses the supplied kitchen cache. Keep new project files under `projects/`.
+Para renderizar imagens da [cozinha de exemplo](geometry/README.md) com Bob e V2, configure o Bob e execute na raiz do repositório.
+
+```bash
+python3 geometry/review.py --demo --out projects/demo/bob
+python3 geometry/render_v2.py projects/demo/bob/ambiente.glb --materials geometry/demo/finishes.json --out projects/demo/v2
+```
+
+[![Vista da cozinha Bob com materiais e iluminação do V2](docs/bob-v2.jpg)](docs/bob-v2.jpg)
+
+Para outro ambiente, use o GLB da revisão e retire a paleta da cozinha. O V2 usa as câmeras do GLB ou as selecionadas com `--scout Opus-Cameras.json`. Veja [enquadramentos e acabamentos](geometry/README.md#imagens-com-o-v2). O fluxo de imagens estáticas funciona sem Blender e mantém o cache do filme intacto.
 
 ## V2 · Kitchen 02
 

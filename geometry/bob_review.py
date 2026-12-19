@@ -65,7 +65,10 @@ def shots(job):
 
 
 def read_glb(path):
-    data = path.read_bytes()
+    return parse_glb(path.read_bytes())
+
+
+def parse_glb(data):
     magic, version, size, length, kind = struct.unpack_from('<4sIII4s', data)
     if (magic, version, size, kind) != (b'glTF', 2, len(data), b'JSON'):
         raise ValueError('GLB inválido')
@@ -77,7 +80,7 @@ def read_glb(path):
     return doc, binary
 
 
-def triangles(doc, binary):
+def triangles(doc, binary, *, normals=False):
     def array(index, kind, code, dtype):
         a = doc['accessors'][index]
         b = doc['bufferViews'][a['bufferView']]
@@ -85,6 +88,8 @@ def triangles(doc, binary):
             raise ValueError('Layout de vértices incompatível')
         offset = b.get('byteOffset', 0) + a.get('byteOffset', 0)
         count = a['count'] * (3 if kind == 'VEC3' else 1)
+        if count < 1 or offset < 0 or count * 4 + a.get('byteOffset', 0) > b['byteLength']:
+            raise ValueError('Acessor GLB fora dos limites')
         return np.frombuffer(binary, dtype, count, offset)
 
     for node in doc['nodes']:
@@ -101,7 +106,15 @@ def triangles(doc, binary):
         if not len(vs) or not np.isfinite(vs).all():
             raise ValueError(node['name'])
         # glTF Y-up to project Z-up
-        yield node['name'], vs[:, :, [0, 2, 1]] * np.array([1, -1, 1], dtype='f')
+        flip = np.array([1, -1, 1], dtype='f')
+        points = vs[:, :, [0, 2, 1]] * flip
+        if normals:
+            ns = array(prim['attributes']['NORMAL'], 'VEC3', 5126, '<f4').reshape(-1, 3)
+            if ns.shape != xyz.shape or not np.isfinite(ns).all():
+                raise ValueError('Normais inválidas')
+            yield node['name'], points, ns[idx].reshape(-1, 3, 3)[:, :, [0, 2, 1]] * flip, prim
+        else:
+            yield node['name'], points
 
 
 def gltf_camera(name, w, h, params, ortho):

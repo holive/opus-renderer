@@ -74,6 +74,7 @@ V normal(Ray&r){
  Norm a=norms[r.prim];V n=(a.a*(1-r.u-r.v)+a.b*r.u+a.c*r.v).unit();
  return n.dot(r.d)>0?n*(-1.f):n;
 }
+#ifndef OPUS_BOB
 // Light from a recessed multi-pane window. The angular footprint softens
 // the reflection on rough stone and satin paint.
 V windowReflection(V p,V d,float rough=.018f){
@@ -107,6 +108,7 @@ V env(V p,V d){
  }
  return V{.36,.287,.233}*(.58f+d.z*.34f);
 }
+#endif
 float grain(float a,float b){
  float q=noise(a*2,b*9);float v=b+.009f*q+.0023f*noise(a*5,b*20);
  return .182f*noise(a*3,v*37)+.114f*noise(a*7,v*150)+.116f*noise(a*15,v*411)+.087f*noise(a*.81f,b*9)+.029f*sinf(v*690+noise(a*1.3,v*12)*7)+.073f*noise(130*a,740*b);
@@ -116,12 +118,15 @@ V basecolor(M m,V p,V n){
  switch((int)m.tex){
  case 1:{
   float v=x+y*.57f;float fac=.024f*noise(v*3,z*3)+.024f*noise(v*13,z*13)+.036f*noise(v*360,z*360);
+#ifndef OPUS_BOB
   if(y>-.002f&&z>0&&z<2.66f){
    float q=z+.016f*noise(x*23,z*21)+.004f*noise(x*104,z*107);
    fac-=.075f*sm((q-.866f)*300)*sm((.943f-q)*250);
    fac-=.068f*sm((q-1.49f)*400)*sm((2.563f-q)*240)*sm((x+1.62f)*80);
    fac-=.042f*sm((.128f-q)*130);
-  }return c*(1+fac);
+  }
+#endif
+  return c*(1+fac);
  }
  case 2:case 3:case 12:{
   float a=x,b=z+y;
@@ -151,6 +156,9 @@ V basecolor(M m,V p,V n){
  default:return c;
  }
 }
+#ifdef OPUS_BOB
+#include "geometry/bob_v2.hpp"
+#else
 float cove(V p,V n,float z,float y){
  float dy=y-p.y,dz=z-p.z;
  float a=max(0.f,n.z*dz+n.y*dy);
@@ -415,6 +423,7 @@ V shade(Ray r,float ao,int depth=0){
  if(p.x>3.6f)col=mix(col,cool*2.24f,.62f);
  return col;
 }
+#endif
 struct Pixel{V n;float z,a;int id;};
 int W,H,ns;V eye,F,X,Y;
 V dir(float x,float y){return (F+X*(x-W*.5f)+Y*(H*.5f-y)).unit();}
@@ -433,6 +442,9 @@ float ambient(V p,V n,U seed){
   }
  }
  float vis=sq(1-.983f*occ/ns);
+#ifdef OPUS_BOB
+ return vis;
+#else
  if(p.y>-.027f&&p.y<-.017f&&p.z>1.04f&&p.z<1.495f&&p.x<.42f&&p.x>-.64f){
   float obsc=0;
   for(int j=0;j<7;j++){
@@ -453,6 +465,7 @@ float ambient(V p,V n,U seed){
     if(hit.geom!=~0u&&mats[ids[hit.prim]].tex!=11)shadow+=1;
  }
  return vis*(1-.45f*shadow/count);
+#endif
 }
 float film(float x){
  x=max(.0f,x*1.03f);
@@ -460,15 +473,24 @@ float film(float x){
  return sat(powf(y,.4545f));
 }
 void frame(int f,const char* path){
- double start=omp_get_wtime();build(f);auto shot=cam[f];
+ double start=omp_get_wtime();build(f);
+#ifndef OPUS_BOB
+ auto shot=cam[f];
  eye=shot.pos;F=(shot.aim-eye).unit();X=F.cross(up).unit();Y=X.cross(F).unit();F=F*(H*shot.lens/36);
+#endif
  int size=W*H;vector<Pixel> buf(size);vector<float> tmp(size);vector<V> col(size);
  #pragma omp parallel for schedule(dynamic,4)
  for(int y=0;y<H;y++)for(int x=0;x<W;x++){
-  int i=y*W+x;V d=dir(x+.5f,y+.5f);Ray r=cast(eye,d);Pixel &p=buf[i];p.z=r.f;p.a=1;p.id=-1;
+  int i=y*W+x;
+#ifdef OPUS_BOB
+  Ray r=primary(x+.5f,y+.5f);
+#else
+  V d=dir(x+.5f,y+.5f);Ray r=cast(eye,d);
+#endif
+  Pixel &p=buf[i];p.z=r.f;p.a=1;p.id=-1;
   if(r.geom!=~0u){
    p.id=ids[r.prim];p.n=normal(r);int k=mats[p.id].tex;
-   if(k!=11&&k!=6&&k!=7&&k!=10&&k!=8)p.a=ambient(eye+d*r.f,p.n,i+19727u);
+   if(k!=11&&k!=6&&k!=7&&k!=10&&k!=8)p.a=ambient(r.o+r.d*r.f,p.n,i+19727u);
   }
  }
  for(int j=0;j<4;j++){
@@ -493,8 +515,13 @@ void frame(int f,const char* path){
   bool aa=(p.id>=0&&(mats[p.id].tex==6||mats[p.id].tex==7||mats[p.id].tex==5||mats[p.id].tex==4))||edge(i-1)||edge(i+1)||edge(i-W)||edge(i+W);
   int samples=aa?4:1;V c={};
   for(int j=0;j<samples;j++){
+#ifdef OPUS_BOB
+   Ray r=primary(x+(aa?(.125f+.25f*j):.5f),y+(aa?(.125f+.25f*((j*3+1)%4)):.5f));
+#else
    V d=dir(x+(aa?(.125f+.25f*j):.5f),y+(aa?(.125f+.25f*((j*3+1)%4)):.5f));
-   Ray r=cast(eye,d);float a=p.a;
+   Ray r=cast(eye,d);
+#endif
+   float a=p.a;
    if(r.geom!=~0u&&ids[r.prim]!=p.id)a=.68f;
    c=c+shade(r,a);
   }
@@ -532,6 +559,25 @@ void frame(int f,const char* path){
  FILE* fp=fopen(path,"wb");fprintf(fp,"P6\n%d %d\n255\n",W,H);fwrite(out.data(),1,out.size(),fp);fclose(fp);
  rtcReleaseScene(scene);fprintf(stderr,"%d  %.2fs\n",f,omp_get_wtime()-start);
 }
+#ifdef OPUS_BOB
+// Run exclusively in the adapter's temporary directory with its private k.bin.
+int main(int argc,char** argv){
+ if(argc!=2) return 2;
+ ns=atoi(argv[1]);
+ if(ns<1||ns>128) return 2;
+ load();device=rtcNewDevice("threads=8");
+ if(!device) return 3;
+ static_assert(sizeof(BobView)==76);
+ int index=0;
+ while(fread(&view,sizeof view,1,stdin)==1){
+  W=view.width;H=view.height;
+  if(W<1||W>4096||H<1||H>4096) return 4;
+  auto name=to_string(++index)+".ppm";
+  frame(0,name.c_str());
+ }
+ return index ? 0 : 5;
+}
+#else
 int main(int argc,char** argv){
  load();device=rtcNewDevice("threads=8");W=atoi(argv[1]);H=W*16/9;ns=atoi(argv[2]);
  for(int j=3;j<argc;j++){
@@ -540,3 +586,4 @@ int main(int argc,char** argv){
  }
  return 0;
 }
+#endif

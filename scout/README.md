@@ -10,6 +10,16 @@ Choose camera angles in a lightweight browser copy of a Blender scene. The viewe
 
 To build from the repository root, run `cd scout && npm ci && node web/pack.mjs`. Only `scout/dist/public/index.html` belongs on the public site. Never publish the parent dist directory, embedded viewer, GLB, source project, thumbnails or camera files. To exercise the loader and confirm the camera hash after a kitchen build, run `node web/test.mjs dist/scene.glb dist/scene.json` from scout/. Export in meters with +Y up and no mesh compression. Use a self-contained GLB 2.0 up to 100 MB. The public viewer strips material images and ignores animation.
 
+## Render Bob shots in V2
+
+Open the exact `ambiente.glb` from the Bob review and export the camera JSON. The viewer source here reads Bob perspective shifts and near clipping. Use the embedded cameras directly in V2 for orthographic plans or camera roll.
+
+```bash
+python3 geometry/render_v2.py projects/sala/r02/ambiente.glb --scout projects/sala/Opus-Cameras.json --out projects/sala/v2
+```
+
+The renderer checks the GLB identity and expects a static Scout Web export in meters. Glass visibility in Scout affects only the preview. For Blender projects, follow the import instructions below.
+
 ## Build the kitchen
 
 From the repository root, use Linux, Blender 4.3.2 and Node.js 22 or newer with npm. The first build downloads pinned JS dependencies. The standalone file needs no dependencies or server on the viewer's device. A current browser with WebGL 2 and DecompressionStream is required.

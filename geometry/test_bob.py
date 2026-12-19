@@ -200,6 +200,13 @@ class KitchenTests(unittest.TestCase):
         cls.out = cls.base/'bob'
         review(cls.out, '--demo')
 
+    def test_v2_finishes(self):
+        from render_v2 import overrides
+        parts = set(json.loads((self.out/'solidos.json').read_text()))
+        styles = overrides(ROOT/'demo'/'finishes.json', parts)
+        self.assertEqual(styles.keys(), parts)
+        self.assertEqual(len(set(styles.values())), 46)
+
     def test_board(self):
         for key,w,h in BOARD+[('prancha',2116,1776)]:
             pixels = image(self.out/(key+'.png'))

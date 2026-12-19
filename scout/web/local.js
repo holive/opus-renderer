@@ -78,13 +78,22 @@ export async function geometry(bytes){
  const defaults={shift:0,shiftX:0,glass:false,near:Math.max(.002,Math.min(.04,dist*.005))}
  const general={...defaults,name:'Vista geral',position:[c.x,c.y-dist,c.z],target:c.toArray(),aspect:16/9,focal:26}
  const cameras=[]
- for(const cam of gltf.cameras||[]){
+ for(const [index,cam] of (gltf.cameras||[]).entries()){
   const forward=cam.getWorldDirection(new T.Vector3())
   if(!cam.isPerspectiveCamera||Math.abs(forward.z)>.999||!cam.parent)continue
   const eye=cam.getWorldPosition(new T.Vector3())
   const focal=18/(Math.tan(cam.fov*Math.PI/360)*Math.max(1,cam.aspect))
   if(focal<1||focal>1000||cam.aspect<.05||cam.aspect>20)continue
-  cameras.push({...defaults,name:(cam.name||'Câmera').slice(0,80),position:eye.toArray(),
+  const calibration={}
+  const extra=doc.cameras[index].extras
+  if(doc.asset.generator==='bob'&&extra){
+   // Opus stores shifts in fractions of width. Scout uses the longer edge.
+   const scale=Math.min(1,cam.aspect)
+   if(Number.isFinite(extra.shiftX)&&Math.abs(extra.shiftX*scale)<=5)calibration.shiftX=extra.shiftX*scale
+   if(Number.isFinite(extra.shiftY)&&Math.abs(extra.shiftY*scale)<=5)calibration.shift=extra.shiftY*scale
+   if(cam.near>=.001&&cam.near<=499)calibration.near=cam.near
+  }
+  cameras.push({...defaults,...calibration,name:(cam.name||'Câmera').slice(0,80),position:eye.toArray(),
    target:eye.clone().addScaledVector(forward,Math.max(.1,eye.distanceTo(c))).toArray(),
    aspect:cam.aspect,focal})
  }
