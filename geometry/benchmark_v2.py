@@ -15,7 +15,7 @@ from bob_review import ROOT
 
 def measure(args):
     env = dict(os.environ, OMP_NUM_THREADS=str(args.threads), OPENBLAS_NUM_THREADS='1',
-               OPUS_NO_CACHE='0')
+               CLAY_NO_CACHE='0')
     fixture = hashlib.sha256(args.glb.read_bytes()).hexdigest()
     palette = hashlib.sha256(args.materials.read_bytes()).hexdigest() if args.materials else None
     settings = dict(glb=fixture, materials=palette, size=args.size, threads=args.threads,
@@ -27,7 +27,7 @@ def measure(args):
     if args.materials:
         cmd.extend(['--materials', args.materials])
     with tempfile.TemporaryDirectory() as folder:
-        env['OPUS_CACHE_DIR'] = str(Path(folder)/'cache')
+        env['CLAY_CACHE_DIR'] = str(Path(folder)/'cache')
         times = []
         for attempt in range(args.runs+1):
             with tempfile.TemporaryDirectory(dir=folder) as work:

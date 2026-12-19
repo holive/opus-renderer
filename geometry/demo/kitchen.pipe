@@ -1,4 +1,4 @@
-# Cozinha 01, V1 frame 360. Metres, Z up. Suffix = V1 part index.
+# Kitchen 01, V1 frame 360. Metres, Z up. Suffix = V1 part index.
 def leaf(x,y,z,a,b,tilt,spin) = sphere(1,segs=8,rings=4) | scale(a,b,0.0006) | rot(0,tilt,0) | rot(0,0,spin) | move(x,y,z)
 
 # Shell

@@ -4,8 +4,8 @@ dir=$(cd "$(dirname "$0")" && pwd)
 blender=${BLENDER:-blender}
 export OPENBLAS_NUM_THREADS=1
 if [[ ${1:-} = --kitchen ]]; then
-    title='Cozinha 02'
-    src="$dir/../Opus-Kitchen.blend"
+    title='Kitchen 02'
+    src="$dir/../Kitchen.blend"
     frame=(192)
     flags=(--kitchen)
 else
@@ -14,7 +14,7 @@ else
         exit 2
     fi
     src=$(realpath "$1")
-    title=${2:-Ambiente}
+    title=${2:-Room}
     flags=()
     frame=()
     if (( $# == 3 )); then frame=("$3"); fi

@@ -34,30 +34,30 @@ class BobV2Tests(unittest.TestCase):
         cls.env = dict(os.environ, BLENDER='blender-must-not-run')
         if 'BOB' in cls.env and os.sep in cls.env['BOB']:
             cls.env['BOB'] = str(Path(cls.env['BOB']).resolve())
-        project = cls.base / 'projeto.json'
-        spec = json.loads((HERE / 'exemplo-bob.json').read_text())
-        spec['cameras']['CAM_PLANTA_01']['near'] = 2.10
+        project = cls.base / 'project.json'
+        spec = json.loads((HERE / 'example-bob.json').read_text())
+        spec['cameras']['CAM_PLAN_01']['near'] = 2.10
         write_json(project, spec)
         # A small red fiducial in front of the glass and a green one above the
         # countertop. The latter is visible only with the plan cut set correctly.
-        script = (HERE / 'exemplo.pipe').read_text() + """
+        script = (HERE / 'example.pipe').read_text() + """
 front_mark = box(0.10,0.02,0.08,at=(0.152,-0.32,0.64)) | mat(color=(1,0.001,0.001))
 top_mark = box(0.10,0.10,0.01,at=(-0.15,0.12,0.86)) | mat(color=(0.001,1,0.001))
 ceiling = box(4,4,0.1,at=(0,0,2.7))
 """
-        (cls.base / 'exemplo.pipe').write_text(script)
-        for name, size in [('ref1.png', (400, 300)), ('planta.png', (360, 240))]:
+        (cls.base / 'example.pipe').write_text(script)
+        for name, size in [('ref1.png', (400, 300)), ('plan.png', (360, 240))]:
             Image.new('RGB', size, 'white').save(cls.base / name)
         review = cls.base / 'review'
         result = subprocess.run([sys.executable, HERE / 'review.py', project, '--out', review],
                                 env=cls.env, cwd=cls.base, text=True, capture_output=True)
         if result.returncode:
             raise AssertionError(result.stdout + result.stderr)
-        cls.glb = review / 'ambiente.glb'
+        cls.glb = review / 'scene.glb'
         cls.scene_id = hashlib.sha256(cls.glb.read_bytes()).hexdigest()[:24]
         shot = dict(name='Portrait', position=[0, -2, 0.46], target=[0, 0, 0.46], focal=36,
                     aspect=9/16, shiftX=0.08, shift=0.11, near=0.02, glass=False)
-        cls.scout = dict(format='opus-scout/1', sceneId=cls.scene_id, frame=None, scene='Cabinet',
+        cls.scout = dict(format='scout/1', sceneId=cls.scene_id, frame=None, scene='Cabinet',
                          metersPerUnit=1, units='meters', up='Z', sensorFit='AUTO', sensorMM=36,
                          far=500, secondsPerShot=2,
                          shots=[shot, dict(shot, name='Glazing', glass=True)])
@@ -95,8 +95,8 @@ ceiling = box(4,4,0.1,at=(0,0,2.7))
         out = self.base / 'embedded'
         shots = self.run_cli(out)
         self.assertEqual([s['name'] for s in shots],
-                         ['CAM_REF_01', 'CAM_PLANTA_01', 'CAM_FRENTE',
-                          'CAM_ESQUERDA', 'CAM_DIREITA', 'CAM_DETALHE'])
+                         ['CAM_REF_01', 'CAM_PLAN_01', 'CAM_FRONT',
+                          'CAM_LEFT', 'CAM_RIGHT', 'CAM_DETAIL'])
         self.assertEqual([s['index'] for s in shots], list(range(1, 7)))
         self.assertEqual(pixels(out / '001.png').shape, (240, 320, 3))
         # HORIZONTAL sensor fit, 36mm lens. The front surface is 1.67m from the eye.
@@ -106,6 +106,14 @@ ceiling = box(4,4,0.1,at=(0,0,2.7))
         h, w, _ = pixels(out / '002.png').shape
         self.assertEqual(w, 320)
         self.check_mark(out / '002.png', 1, (w/2 - w*.15/1.2, h/2 - w*.12/1.2))
+
+    def test_camera_format_compatibility(self):
+        from render_v2 import scout_views
+        for fmt in ('scout/1', 'legacy-scout/1'):
+            self.assertTrue(list(scout_views(dict(self.scout, format=fmt), self.scene_id)))
+        for fmt in ('scout/2', 'other/1', ''):
+            with self.assertRaises(ValueError):
+                list(scout_views(dict(self.scout, format=fmt), self.scene_id))
 
     def test_scout_portrait_and_glass_preview(self):
         out = self.base / 'portrait'

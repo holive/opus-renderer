@@ -1,33 +1,33 @@
-# De uma foto a uma cena 3D em clay com o ChatGPT
+# From a photo to an editable 3D scene with ChatGPT
 
-Você pede ao ChatGPT para mostrar a cozinha de outro ângulo. Na nova imagem, a bancada ficou mais larga e uma gaveta sumiu. Como mudar só a câmera?
+When you ask ChatGPT to show the same kitchen from another angle, the counter can get wider or a drawer can disappear.
 
-A ideia é **reconstruir o ambiente uma vez e usar a mesma cena 3D como referência para cada nova imagem**. Com os móveis modelados, você pode mover a câmera ou testar outro acabamento sem alterar as proporções e a posição das peças.
+Here, ChatGPT builds an editable 3D model from your photo. You move the camera in that model, so the cabinets stay where you put them. Each angle gives you a new reference image in *clay*, a plain matte finish that makes shapes and proportions easy to see.
 
-## Uma cozinha, dois ângulos
+## One kitchen, two views
 
-O ChatGPT reconstruiu esta cozinha a partir de [uma única foto](https://assets.rentsync.com/bleury1124_serra/panels/building-images/files/768/1727368042987_826_gorini_BB.jpg). Repare no nicho com o cesto ao lado do forno. A vista pela esquerda revela a profundidade do nicho e mantém o alinhamento das gavetas.
+ChatGPT reconstructed this kitchen from [one photo](https://assets.rentsync.com/bleury1124_serra/panels/building-images/files/768/1727368042987_826_gorini_BB.jpg). In the second image, you can see how far the shelf beside the oven extends behind the basket. The drawers still line up.
 
-| Enquadramento da foto | Vista pela esquerda |
+| Original camera angle | From the left |
 | --- | --- |
-| [![Cozinha em clay no ângulo da foto, com a geladeira parcialmente visível](docs/clay-referencia.png)](docs/clay-referencia.png) | [![Vista lateral da mesma cozinha, com a geladeira inteira e a profundidade dos armários](docs/clay-lateral.png)](docs/clay-lateral.png) |
+| [![Clay view with the refrigerator partly out of frame](docs/clay-reference.png)](docs/clay-reference.png) | [![The same kitchen from the left, showing the full refrigerator and cabinet depth](docs/clay-left.png)](docs/clay-left.png) |
 
-O acabamento neutro, chamado *clay*, facilita a conferência das formas. Como a geladeira aparece cortada na foto, a largura dela é uma estimativa. Confirme as medidas antes de fabricar.
+The photo cuts off part of the refrigerator, so its width is an estimate. Check dimensions on site before building anything.
 
-## Como usar a cena para gerar imagens
+## Try it with your photo
 
-Escolha o ângulo no [Scout](scout/README.md#public-viewer) e salve a vista em clay. Anexe essa vista ao ChatGPT como referência de geometria e a foto original como referência de materiais e iluminação.
+In a ChatGPT session with access to this repository and the [required tools](geometry/README.md#run-the-kitchen-demo), attach a photo and ask for a reconstruction.
 
-> Gere uma imagem realista desta cozinha no ângulo da vista em clay. Mantenha a posição dos eletros, o nicho e as divisões das portas e gavetas. Troque apenas o acabamento dos armários superiores por carvalho claro.
+> Read AGENTS.md and the modeling guide. Reconstruct the room in this photo as an editable 3D scene. Use Bob for geometry and Embree for clay views. Overlay the render on the photo to check the camera angle. Tell me which dimensions you estimated. Return the GLB, the .pipe file, project.json, the overlay comparison and a board with four views.
 
-Para uma imagem vertical, ajuste o enquadramento para 9:16 antes de salvar a vista. Para alargar o nicho, edite o modelo uma vez e gere os ângulos novamente. Assim, a alteração aparece em todas as vistas.
+## Use the model to guide a new image
 
-A imagem gerada pelo ChatGPT ainda pode variar. Compare-a com o clay. Quando precisar seguir a geometria diretamente, [renderize a própria cena com o V2](geometry/README.md#imagens-com-o-v2).
+Open the GLB in [Scout](scout/README.md#public-viewer), pick a camera angle and save a clay image. For a portrait shot, set the aspect ratio to 9:16 before you frame it. Attach the clay view and the original photo to the same message.
 
-## Teste com sua foto
+> Make a realistic image of this kitchen. Use the clay view for the camera angle and layout. Use the original photo for materials and lighting. Keep the appliances, open shelf, doors and drawers in place. Change only the upper cabinets to light oak.
 
-Em uma sessão do ChatGPT com acesso ao repositório e às [dependências instaladas](geometry/README.md#reproduzir-a-cozinha), anexe uma foto e envie este pedido.
+If you decide to widen the shelf, edit it once in the model and render the saved angles again. The new width carries through to every view.
 
-> Leia o AGENTS.md e o guia de geometria. Reconstrua o ambiente da foto em uma cena 3D editável. Use Bob para a geometria e Embree para as vistas em clay. Confira o enquadramento por sobreposição e indique o que foi estimado. Entregue o GLB, o arquivo .pipe, o projeto.json, a comparação com a foto e uma prancha com quatro vistas.
+ChatGPT can still change details, so compare the generated image with the clay view. For an image that follows the geometry directly, [render the scene in V2](geometry/README.md#render-with-v2).
 
-[Guia técnico e comandos](docs/guia-tecnico.md) · [Conferência do modelo](docs/guia-tecnico.md#como-conferir-o-resultado) · [Materiais e iluminação](geometry/README.md#luz-e-qualidade)
+[Technical guide](docs/guide.md) · [Check the reconstruction](docs/guide.md#check-the-reconstruction) · [Lighting and quality](geometry/README.md#lighting-and-quality)

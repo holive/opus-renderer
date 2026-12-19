@@ -1,0 +1,11 @@
+{
+  "scene": "Kitchen 01",
+  "blend": "scene.blend",
+  "detail": "Countertop and display cabinet",
+  "glass_materials": ["Reeded glass"],
+  "references": [
+    {"type": "view", "file": "ref1.png", "camera": "CAM_REF_01"},
+    {"type": "view", "file": "ref2.png", "camera": "CAM_REF_02"},
+    {"type": "plan", "file": "plan.png", "camera": "CAM_PLAN_01"}
+  ]
+}

@@ -381,4 +381,4 @@ s.frame_set(360)
 for area in b.context.screen.areas:
  if area.type=='VIEW_3D':
   area.spaces.active.region_3d.view_perspective='CAMERA';area.spaces.active.overlay.show_overlays=False;area.spaces.active.shading.color_type='MATERIAL'
-b.ops.wm.save_as_mainfile(filepath=os.path.abspath('Opus-Kitchen.blend'),compress=True)
+b.ops.wm.save_as_mainfile(filepath=os.path.abspath('Kitchen.blend'),compress=True)

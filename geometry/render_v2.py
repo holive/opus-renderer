@@ -1,4 +1,4 @@
-"""Render a static Opus Bob review with V2, from its calibrated cameras or a Scout export."""
+"""Render a static Bob review with V2, from its calibrated cameras or a Scout export."""
 import argparse
 from fnmatch import fnmatchcase
 import hashlib
@@ -137,7 +137,10 @@ def scout(path, scene_id):
 def scout_views(data, scene_id):
     if data['sceneId'] != scene_id:
         raise ValueError('Scout sceneId does not match this GLB')
-    required = dict(format='opus-scout/1', frame=None, metersPerUnit=1,
+    # Older v1 exports have a vendor prefix.
+    if not re.fullmatch(r'(?:[a-z]+-)?scout/1', str(data.get('format'))):
+        raise ValueError('Expected a Scout v1 camera export')
+    required = dict(frame=None, metersPerUnit=1,
                     units='meters', up='Z', sensorFit='AUTO', sensorMM=36, far=500)
     if any(data[k] != value for k,value in required.items()):
         raise ValueError('Use a static, metre-scale Scout Web export')
@@ -199,7 +202,7 @@ def render(args):
         stream.extend(struct.pack('<16f3i', *params, w,h,ortho))
         shots.append(dict(index=i, name=name, file=f'{i:03d}.png', width=w, height=h))
     if not shots:
-        raise ValueError('Camera not found. Use an Opus review GLB or matching Scout export.')
+        raise ValueError('Camera not found. Use a review GLB or matching Scout export.')
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out.parent) as folder:
         work = Path(folder)

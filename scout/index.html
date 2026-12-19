@@ -1,81 +1,81 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#131617"><title>Opus Scout</title><style>@css</style></head>
+<meta name="theme-color" content="#131617"><title>Scout</title><style>@css</style></head>
 <body>
 <header>
- <div class="brand">@icon(Aperture)<span>Opus <b>Scout</b></span></div>
+ <div class="brand">@icon(Aperture)<span><b>Scout</b></span></div>
  <div class="project">@icon(Box)<span id="title"></span></div>
  <div class="actions">
- <button id="help" aria-label="Ajuda" title="Ajuda e atalhos  (?)">@icon(CircleHelp)</button>
- <button id="load" title="Importar câmeras JSON" aria-label="Importar câmeras">@icon(Upload)<span>Importar</span></button>
+ <button id="help" aria-label="Help" title="Help and shortcuts  (?)">@icon(CircleHelp)</button>
+ <button id="load" title="Import cameras from JSON" aria-label="Import cameras">@icon(Upload)<span>Import</span></button>
  <input type="file" id="file" accept=".json,application/json" hidden>
- <button id="export" class="outlined" title="Baixar as câmeras salvas em JSON">@icon(Download)<span>Exportar<span class="wide"> câmeras</span></span></button>
+ <button id="export" class="outlined" title="Download saved cameras as JSON">@icon(Download)<span>Export<span class="wide"> cameras</span></span></button>
  </div>
 </header>
 <main>
  <section id="stage">
  <div class="toolbar">
  <div id="modes" class="row">
- <button data-mode="orbit" class="active" title="Orbitar (O)">@icon(Orbit)<span>Orbitar</span></button>
- <button data-mode="walk" title="Caminhar (WASD)">@icon(Footprints)<span>Caminhar</span></button>
- <button data-mode="pan" title="Deslocar (H)">@icon(Hand)<span>Mover</span></button>
+ <button data-mode="orbit" class="active" title="Orbit (O)">@icon(Orbit)<span>Orbit</span></button>
+ <button data-mode="walk" title="Walk (WASD)">@icon(Footprints)<span>Walk</span></button>
+ <button data-mode="pan" title="Pan (H)">@icon(Hand)<span>Pan</span></button>
  </div>
  <div class="row tools">
- <button id="undo" title="Desfazer movimento (Ctrl Z)" aria-label="Desfazer">@icon(Undo2)</button>
- <button id="home" title="Voltar ao ângulo inicial (R)" aria-label="Início">@icon(RotateCcw)</button>
+ <button id="undo" title="Undo move (Ctrl Z)" aria-label="Undo">@icon(Undo2)</button>
+ <button id="home" title="Return to the first view (R)" aria-label="Home">@icon(RotateCcw)</button>
  <i></i>
- <button id="grid" aria-label="Guias" title="Guias de composição (G)">@icon(Grid3X3)</button>
- <button id="png" title="Baixar imagem sem guias" aria-label="Baixar imagem">@icon(ImageDown)</button>
- <button id="full" title="Tela cheia (F)" aria-label="Tela cheia">@icon(Maximize)</button>
+ <button id="grid" aria-label="Guides" title="Composition guides (G)">@icon(Grid3X3)</button>
+ <button id="png" title="Download image without guides" aria-label="Download image">@icon(ImageDown)</button>
+ <button id="full" title="Full screen (F)" aria-label="Full screen">@icon(Maximize)</button>
  </div>
  </div>
  <div id="viewport">
- <div id="gate"><canvas id="view" tabindex="0" aria-label="Visor 3D. Arraste para girar. Use a roda para aproximar."></canvas>
+ <div id="gate"><canvas id="view" tabindex="0" aria-label="3D viewport. Drag to orbit. Scroll to zoom."></canvas>
  <div id="guides"></div><div id="corners"><i></i><i></i><i></i><i></i></div>
  <div id="focus"></div>
  </div>
- <div id="loading">Abrindo a cena 3D…</div>
+ <div id="loading">Opening scene…</div>
  <div id="pad" hidden><button data-move="a">←</button><button data-move="w">↑</button><button data-move="s">↓</button><button data-move="d">→</button></div>
  </div>
- <div class="status"><span class="name"><b></b><span id="current"></span></span><span class="tip" id="tip">Arraste para orbitar · Duplo clique para focar</span><span id="readout"></span></div>
+ <div class="status"><span class="name"><b></b><span id="current"></span></span><span class="tip" id="tip">Drag to orbit · Double-click to focus</span><span id="readout"></span></div>
  </section>
  <aside>
  <div class="panel">
- <div class="heading">@icon(SlidersHorizontal)<h2>Câmera</h2><button id="reset" title="Restaurar câmera selecionada">Restaurar</button></div>
- <div class="field"><label>Proporção</label><div id="ratios" class="options">
+ <div class="heading">@icon(SlidersHorizontal)<h2>Camera</h2><button id="reset" title="Reset selected camera">Reset</button></div>
+ <div class="field"><label>Aspect ratio</label><div id="ratios" class="options">
  <button data-r="16:9">16:9</button><button data-r="4:5">4:5</button><button data-r="1:1">1:1</button><button data-r="9:16">9:16</button></div></div>
- <div class="field"><label for="focal">Distância focal<output id="focalVal"></output></label><input type="range" id="focal" min="12" max="120" step="0.1">
+ <div class="field"><label for="focal">Focal length<output id="focalVal"></output></label><input type="range" id="focal" min="12" max="120" step="0.1">
  <div id="primes" class="options"><button>18</button><button>24</button><button>35</button><button>50</button><button>85</button></div></div>
- <div class="field"><label for="height">Altura da câmera<output id="heightVal"></output></label><input type="range" id="height" min="0.05" max="3" step="0.01"></div>
- <div class="field align"><button id="level" class="switch" role="switch">Verticais retas<i></i></button>
- <label for="shift">Deslocamento vertical<output id="shiftVal"></output></label><input type="range" id="shift" min="-.6" max=".6" step=".005"></div>
- <div class="field"><label for="near">Corte frontal<output id="nearVal"></output></label><input type="range" id="near" min=".01" max="6" step=".01"></div>
- <button id="glass" class="switch" role="switch">Mostrar vidros<i></i></button>
+ <div class="field"><label for="height">Camera height<output id="heightVal"></output></label><input type="range" id="height" min="0.05" max="3" step="0.01"></div>
+ <div class="field align"><button id="level" class="switch" role="switch">Keep verticals straight<i></i></button>
+ <label for="shift">Vertical shift<output id="shiftVal"></output></label><input type="range" id="shift" min="-.6" max=".6" step=".005"></div>
+ <div class="field"><label for="near">Near clip<output id="nearVal"></output></label><input type="range" id="near" min=".01" max="6" step=".01"></div>
+ <button id="glass" class="switch" role="switch">Show glass<i></i></button>
  </div>
- <div class="savebar"><button class="primary" id="save">@icon(Camera) Salvar ângulo</button></div>
+ <div class="savebar"><button class="primary" id="save">@icon(Camera) Save shot</button></div>
  </aside>
  <section id="shelf">
- <div class="row shelfhead"><h2>Ângulos salvos</h2><span class="count" id="count"></span>
- <div class="row playback"><select aria-label="Tempo por transição" id="pace"><option value="2">2 s</option><option value="4" selected>4 s</option><option value="6">6 s</option></select><button id="play">@icon(Play)<span>Prévia</span></button></div>
+ <div class="row shelfhead"><h2>Saved shots</h2><span class="count" id="count"></span>
+ <div class="row playback"><select aria-label="Transition time" id="pace"><option value="2">2 s</option><option value="4" selected>4 s</option><option value="6">6 s</option></select><button id="play">@icon(Play)<span>Preview</span></button></div>
  </div>
  <div id="cards"></div>
  </section>
 </main>
 <dialog id="modal"><form id="form">
- <div class="row"><h2 id="caption"></h2><button type="button" aria-label="Fechar" id="close">@icon(X)</button></div>
+ <div class="row"><h2 id="caption"></h2><button type="button" aria-label="Close" id="close">@icon(X)</button></div>
  <div id="helpText" hidden>
- <p><strong>Orbitar</strong> · Arraste para girar. Clique duas vezes numa superfície para definir o centro de giro. Use a roda ou a pinça para se aproximar.</p>
- <p><strong>Caminhar</strong> · Arraste para olhar. Use W A S D ou as setas para se deslocar e Q / E para descer e subir. Com verticais retas, o gesto vertical desloca a lente.</p>
- <p><strong>Mover</strong> · Arraste com o botão direito ou com dois dedos. A altura é medida a partir de Z = 0. O corte frontal permite atravessar paredes.</p>
- <p><strong>G</strong> alterna terços, centro e visor limpo. <strong>F</strong> amplia o visor. <strong>R</strong> volta ao início. <strong>Ctrl / ⌘ Z</strong> desfaz um ajuste.</p>
- <p>Salve o ângulo para incluí-lo na sequência. Use ••• para editar ou reordenar. Use “Exportar só este ângulo” para baixar uma câmera individual. A prévia interpola as câmeras e troca o formato ao chegar a cada ângulo.</p>
- <p>Exporte o JSON para guardar suas câmeras e levá-las ao Blender. A memória local pode ser apagada pelo navegador.</p>
+ <p><strong>Orbit</strong> · Drag to orbit. Double-click a surface to set the pivot. Scroll or pinch to zoom.</p>
+ <p><strong>Walk</strong> · Drag to look around. Move with WASD or the arrow keys. Press Q to descend or E to rise. When the camera is level, dragging up or down shifts the lens.</p>
+ <p><strong>Pan</strong> · Right-drag or use two fingers. Camera height starts at Z = 0. Increase the near clip distance to see through a wall.</p>
+ <p><strong>G</strong> cycles through thirds, center and no guides. <strong>F</strong> expands the viewport. <strong>R</strong> returns to the first view. <strong>Ctrl / ⌘ Z</strong> undoes the last change.</p>
+ <p>Save a shot to add it to the sequence. Open ••• to edit, reorder or export a single shot. The preview moves between cameras and switches aspect ratios as it reaches each shot.</p>
+ <p>Export your cameras as JSON for Blender or as a backup. Your browser can clear local storage.</p>
  </div>
- <div id="inputBox"><label for="shotName">Nome do ângulo</label><input id="shotName" maxlength="44" autocomplete="off" required>
- <div class="row" id="editTools"><button type="button" id="earlier">← Antes</button><button type="button" id="later">Depois →</button><button type="button" id="remove">Excluir</button></div>
- <button type="button" id="replace">Usar o enquadramento atual</button>
- <button type="button" id="exportOne">@icon(Download) Exportar só este ângulo</button></div>
- <p id="question"></p><button class="primary" id="ok" type="submit">Salvar</button>
+ <div id="inputBox"><label for="shotName">Shot name</label><input id="shotName" maxlength="44" autocomplete="off" required>
+ <div class="row" id="editTools"><button type="button" id="earlier">← Earlier</button><button type="button" id="later">Later →</button><button type="button" id="remove">Delete</button></div>
+ <button type="button" id="replace">Use current view</button>
+ <button type="button" id="exportOne">@icon(Download) Export this shot</button></div>
+ <p id="question"></p><button class="primary" id="ok" type="submit">Save</button>
 </form></dialog>
 <div id="toast" role="status"></div>
 <template id="dots">@icon(Ellipsis)</template><template id="stop">@icon(Square)</template>

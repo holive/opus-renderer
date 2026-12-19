@@ -74,7 +74,7 @@ V normal(Ray&r){
  Norm a=norms[r.prim];V n=(a.a*(1-r.u-r.v)+a.b*r.u+a.c*r.v).unit();
  return n.dot(r.d)>0?n*(-1.f):n;
 }
-#ifndef OPUS_BOB
+#ifndef RENDER_BOB
 // Light from a recessed multi-pane window. The angular footprint softens
 // the reflection on rough stone and satin paint.
 V windowReflection(V p,V d,float rough=.018f){
@@ -118,7 +118,7 @@ V basecolor(M m,V p,V n){
  switch((int)m.tex){
  case 1:{
   float v=x+y*.57f;float fac=.024f*noise(v*3,z*3)+.024f*noise(v*13,z*13)+.036f*noise(v*360,z*360);
-#ifndef OPUS_BOB
+#ifndef RENDER_BOB
   if(y>-.002f&&z>0&&z<2.66f){
    float q=z+.016f*noise(x*23,z*21)+.004f*noise(x*104,z*107);
    fac-=.075f*sm((q-.866f)*300)*sm((.943f-q)*250);
@@ -156,7 +156,7 @@ V basecolor(M m,V p,V n){
  default:return c;
  }
 }
-#ifdef OPUS_BOB
+#ifdef RENDER_BOB
 #include "geometry/bob_v2.hpp"
 #else
 float cove(V p,V n,float z,float y){
@@ -442,7 +442,7 @@ float ambient(V p,V n,U seed){
   }
  }
  float vis=sq(1-.983f*occ/ns);
-#ifdef OPUS_BOB
+#ifdef RENDER_BOB
  return vis;
 #else
  if(p.y>-.027f&&p.y<-.017f&&p.z>1.04f&&p.z<1.495f&&p.x<.42f&&p.x>-.64f){
@@ -472,7 +472,7 @@ float film(float x){
  float y=(x*(1.71f*x+.119f))/(x*(1.56f*x+.799f)+.224f);
  return sat(powf(y,.4545f));
 }
-#ifdef OPUS_BOB
+#ifdef RENDER_BOB
 static bool adaptive=true;
 
 // Refine silhouettes and penumbrae. Read the pilot image without writing
@@ -533,7 +533,7 @@ static void filterLight(const vector<Pixel>& buf,vector<V>& light,vector<V>& scr
 
 void frame(int f,const char* path){
  double start=omp_get_wtime();
-#ifdef OPUS_BOB
+#ifdef RENDER_BOB
  int pilot=adaptive&&ns>=8 ? (ns+1)/2 : ns;
  vector<V> irradiance(realistic?W*H:0,one);
 #else
@@ -545,7 +545,7 @@ void frame(int f,const char* path){
  #pragma omp parallel for schedule(dynamic,4)
  for(int y=0;y<H;y++)for(int x=0;x<W;x++){
   int i=y*W+x;
-#ifdef OPUS_BOB
+#ifdef RENDER_BOB
   Ray r=primary(x+.5f,y+.5f);
 #else
   V d=dir(x+.5f,y+.5f);Ray r=cast(eye,d);
@@ -554,7 +554,7 @@ void frame(int f,const char* path){
   if(r.geom!=~0u){
    p.id=ids[r.prim];p.n=normal(r);int k=mats[p.id].tex;
    if(k!=11&&k!=6&&k!=7&&k!=10&&k!=8){
-#ifdef OPUS_BOB
+#ifdef RENDER_BOB
     if(realistic)irradiance[i]=daylightIrradiance(r.o+r.d*r.f,p.n,i+19727u,pilot);
     else
 #endif
@@ -562,7 +562,7 @@ void frame(int f,const char* path){
    }
   }
  }
-#ifdef OPUS_BOB
+#ifdef RENDER_BOB
  if(realistic){
   if(pilot<ns)refineLight(buf,irradiance,col,pilot);
   filterLight(buf,irradiance,col);
@@ -590,7 +590,7 @@ void frame(int f,const char* path){
   bool aa=(p.id>=0&&(mats[p.id].tex==6||mats[p.id].tex==7||mats[p.id].tex==5||mats[p.id].tex==4))||edge(i-1)||edge(i+1)||edge(i-W)||edge(i+W);
   int samples=aa?4:1;V c={};
   for(int j=0;j<samples;j++){
-#ifdef OPUS_BOB
+#ifdef RENDER_BOB
    Ray r=primary(x+(aa?(.125f+.25f*j):.5f),y+(aa?(.125f+.25f*((j*3+1)%4)):.5f));
 #else
    V d=dir(x+(aa?(.125f+.25f*j):.5f),y+(aa?(.125f+.25f*((j*3+1)%4)):.5f));
@@ -598,7 +598,7 @@ void frame(int f,const char* path){
 #endif
    float a=p.a;
    if(r.geom!=~0u&&ids[r.prim]!=p.id)a=.68f;
-#ifdef OPUS_BOB
+#ifdef RENDER_BOB
    c=c+shade(r,a,realistic ? irradiance[i] : one);
 #else
    c=c+shade(r,a);
@@ -638,12 +638,12 @@ void frame(int f,const char* path){
  FILE* fp=path?fopen(path,"wb"):stdout;
  if(!fp || fprintf(fp,"P6\n%d %d\n255\n",W,H)<0 || fwrite(out.data(),1,out.size(),fp)!=out.size())exit(6);
  if(path?fclose(fp):fflush(fp))exit(6);
-#ifndef OPUS_BOB
+#ifndef RENDER_BOB
  rtcReleaseScene(scene);
 #endif
  fprintf(stderr,"%d  %.2fs\n",f,omp_get_wtime()-start);
 }
-#ifdef OPUS_BOB
+#ifdef RENDER_BOB
 extern "C" void rtcReleaseDevice(P);
 // The static mesh and its Embree acceleration structure survive every camera.
 // The local Scout process supplies a sample budget after each view.

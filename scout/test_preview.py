@@ -1,7 +1,7 @@
 """Test the bundled Scout UI with a Bob review GLB and a deliberately slow V2 reply.
 
 Run node scout/web/pack.mjs and then
-CHROMIUM=/usr/bin/chromium python3 scout/test_preview.py projects/demo/bob/ambiente.glb
+CHROMIUM=/usr/bin/chromium python3 scout/test_preview.py projects/demo/bob/scene.glb
 """
 import hashlib
 import io
@@ -37,12 +37,12 @@ def check(browser, glb):
         if path == '/':
             page_html = html if public else html.replace("connect-src 'none'", "connect-src 'self'", 1)
             return route.fulfill(content_type='text/html; charset=utf-8', body=page_html)
-        assert not public and req.headers.get('x-opus-token') == 'local-test'
+        assert not public and req.headers.get('x-scout-token') == 'local-test'
         if path == '/scene.glb':
             return route.fulfill(content_type='model/gltf-binary', body=glb)
         assert path == '/preview' and req.method == 'POST'
         data = req.post_data_json
-        assert data['format'] == 'opus-scout/1' and data['sceneId'] == scene_id
+        assert data['format'] == 'scout/1' and data['sceneId'] == scene_id
         assert data['frame'] is None and len(data['shots']) == 1
         calls.append(data)
         if len(calls) == 2:
@@ -69,7 +69,7 @@ def check(browser, glb):
     assert calls[-1]['shots'][0]['aspect'] == 9/16
     with page.expect_download() as download:
         page.click('#png')
-    assert download.value.suggested_filename == 'Opus-V2.png'
+    assert download.value.suggested_filename == 'V2.png'
     assert download.value.path().read_bytes() == png(40)
     page.click('#v2')
     assert page.is_hidden('#v2Image') and page.is_enabled('#png')

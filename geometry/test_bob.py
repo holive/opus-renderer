@@ -1,4 +1,4 @@
-"""Run with unittest discovery. OPUS_PARITY=1 also requires Blender and Scout dependencies."""
+"""Run with unittest discovery. CLAY_PARITY=1 also requires Blender and Scout dependencies."""
 import json
 import os
 from pathlib import Path
@@ -50,24 +50,24 @@ class ProjectTests(unittest.TestCase):
         cls.addClassCleanup(tmp.cleanup)
         cls.base = Path(tmp.name)
         cls.out = cls.base/'result'
-        cls.manifest = cls.base/'projeto.json'
-        cls.data = json.loads((ROOT/'exemplo-bob.json').read_text())
+        cls.manifest = cls.base/'project.json'
+        cls.data = json.loads((ROOT/'example-bob.json').read_text())
         cls.manifest.write_text(json.dumps(cls.data))
         # Ceiling is above the plan cut. An embedded light must not break Scout.
-        script = (ROOT/'exemplo.pipe').read_text() + """
-teto = box(4,4,0.1,at=(0,0,2.7))
+        script = (ROOT/'example.pipe').read_text() + """
+ceiling = box(4,4,0.1,at=(0,0,2.7))
 light("area", at=(1,-2,2), look=(0,0,0), power=300, size=2)
 """
-        (cls.base/'exemplo.pipe').write_text(script)
-        for name,size in [('ref1.png',(400,300)), ('planta.png',(360,240))]:
+        (cls.base/'example.pipe').write_text(script)
+        for name,size in [('ref1.png',(400,300)), ('plan.png',(360,240))]:
             Image.new('RGB',size,(30,90,120)).save(cls.base/name)
         review(cls.out, cls.manifest)
 
     def test_reference_and_plan_overlays(self):
-        for key, original in [('ref_01','ref1'),('planta_01','planta')]:
+        for key, original in [('ref_01','ref1'),('plan_01','plan')]:
             src = image(self.base/(original+'.png'))
             clay = image(self.out/(key+'.png'))
-            panel = image(self.out/('comparacao_'+key+'.png'))
+            panel = image(self.out/('comparison_'+key+'.png'))
             a,b,c = np.split(panel,3,axis=1)
             np.testing.assert_array_equal(a,src)
             np.testing.assert_array_equal(b,clay)
@@ -81,20 +81,20 @@ light("area", at=(1,-2,2), look=(0,0,0), power=300, size=2)
         ys = np.where(front[:,180] < 230)[0]
         np.testing.assert_allclose(ys[[0,-1]], [66,241], atol=3)
         # 840 mm countertop at 300px/m. The 4m ceiling would fill this entire row.
-        plan = image(self.out/'planta_01.png')[:,:,0]
+        plan = image(self.out/'plan_01.png')[:,:,0]
         xs = np.where(plan[120] < 230)[0]
         np.testing.assert_allclose(xs[[0,-1]], [54,305], atol=2)
 
     def test_glass_visible_only_in_reference(self):
-        front = image(self.out/'frente.png')[:,:,0]
+        front = image(self.out/'front.png')[:,:,0]
         ref = image(self.out/'ref_01.png')[:,:,0]
         # Shelf occupies the cabinet centre. A pane hides it in the reference.
         self.assertTrue(np.all(front[501,960:1040] < 230))
         self.assertGreater(front[565,1002], 240)
         self.assertLess(ref[170,180], 230)
-        doc,_ = read_glb(self.out/'ambiente.glb')
+        doc,_ = read_glb(self.out/'scene.glb')
         glass, = [n for n in doc['nodes'] if n['name']=='Glazing']
-        self.assertEqual([doc['nodes'][i]['name'] for i in glass['children']], ['vidro'])
+        self.assertEqual([doc['nodes'][i]['name'] for i in glass['children']], ['pane'])
         self.assertNotIn('KHR_lights_punctual', str(doc))
         self.assertEqual(len(doc['cameras']),6)
         self.assertEqual(doc['cameras'][1]['type'],'orthographic')
@@ -106,26 +106,26 @@ light("area", at=(1,-2,2), look=(0,0,0), power=300, size=2)
         temp.mkdir()
         subprocess.run(['g++','-O3','-std=c++17','-fopenmp', ROOT/'clay.cpp',
                         '-l:libembree4.so.4','-o',temp/'clay'],check=True)
-        meshes = dict(triangles(*read_glb(self.out/'ambiente.glb')))
-        del meshes['vidro']
+        meshes = dict(triangles(*read_glb(self.out/'scene.glb')))
+        del meshes['pane']
         spec = self.data['cameras']['CAM_REF_01']
         render(temp,list(meshes.values()),[('CAM_REF_01','open',400,300,camera(spec))])
         self.assertGreater(image(temp/'open.png')[170,180,0],240)
         self.assertLess(image(self.out/'ref_01.png')[170,180,0],230)
 
-    @unittest.skipUnless(os.getenv('OPUS_PARITY')=='1','optional editable export')
+    @unittest.skipUnless(os.getenv('CLAY_PARITY')=='1','optional editable export')
     def test_blend_reopens_with_calibrated_cameras(self):
         dest = self.base/'editable'
         review(dest,self.manifest,'--save-blend',blender=True)
         project = self.data.copy()
-        for k in ['pipe','vidros','cameras']:
+        for k in ['pipe','glass_parts','cameras']:
             del project[k]
-        project.update(blend='editable/ambiente.blend',materiais_vidro=['Vidro Scout'])
+        project.update(blend='editable/scene.blend',glass_materials=['Scout glass'])
         manifest = self.base/'reopen.json'
         manifest.write_text(json.dumps(project))
         check = self.base/'reopened'
         review(check,manifest,blender=True)
-        for key in ['planta_01','ref_01','frente']:
+        for key in ['plan_01','ref_01','front']:
             a,b = (edges(d/(key+'.png')) for d in [check,dest])
             print('Reopened',key,round(coverage(a,b),4),round(coverage(b,a),4))
             self.assertGreater(coverage(a,b),.8)
@@ -140,15 +140,15 @@ light("area", at=(1,-2,2), look=(0,0,0), power=300, size=2)
         self.assertFalse(any((self.base/'broken').iterdir()))
 
     def test_protect_previous_revision(self):
-        with self.assertRaisesRegex(AssertionError,'preservar'):
+        with self.assertRaisesRegex(AssertionError,'preserve'):
             review(self.out, self.manifest)
 
     def test_bad_pane_and_missing_camera(self):
-        for i,override in enumerate([dict(vidros=['typo']), dict(cameras={})]):
+        for i,override in enumerate([dict(glass_parts=['typo']), dict(cameras={})]):
             manifest = self.base/'bad.json'
             manifest.write_text(json.dumps({**self.data, **override}))
             dest = self.base/f'bad{i}'
-            with self.assertRaisesRegex(AssertionError,'lâminas|CAM_REF_01'):
+            with self.assertRaisesRegex(AssertionError,'panes|CAM_REF_01'):
                 review(dest,manifest)
             self.assertFalse(any(dest.iterdir()))
 
@@ -202,28 +202,28 @@ class KitchenTests(unittest.TestCase):
 
     def test_v2_finishes(self):
         from render_v2 import overrides
-        parts = set(json.loads((self.out/'solidos.json').read_text()))
+        parts = set(json.loads((self.out/'solids.json').read_text()))
         styles = overrides(ROOT/'demo'/'finishes.json', parts)
         self.assertEqual(styles.keys(), parts)
         self.assertEqual(len(set(styles.values())), 46)
 
     def test_board(self):
-        for key,w,h in BOARD+[('prancha',2116,1776)]:
+        for key,w,h in BOARD+[('board',2116,1776)]:
             pixels = image(self.out/(key+'.png'))
             self.assertEqual(pixels.shape,(h,w,3))
             self.assertGreater(pixels.std(),10)
 
     def test_solids_and_glb(self):
-        parts = json.loads((self.out/'solidos.json').read_text())
+        parts = json.loads((self.out/'solids.json').read_text())
         self.assertEqual(len(parts),2097)
         self.assertTrue(all(v['watertight'] and v['volume']>0 for v in parts.values()))
-        meshes = dict(triangles(*read_glb(self.out/'ambiente.glb')))
+        meshes = dict(triangles(*read_glb(self.out/'scene.glb')))
         self.assertEqual(meshes.keys(),parts.keys())
         for name,vs in meshes.items():
             p = parts[name]
             compare_boxes([vs.min((0,1)),vs.max((0,1))],[p['bbox_min'],p['bbox_max']])
 
-    @unittest.skipUnless(os.getenv('OPUS_PARITY')=='1','optional Blender baseline')
+    @unittest.skipUnless(os.getenv('CLAY_PARITY')=='1','optional Blender baseline')
     def test_blender_parity(self):
         legacy = self.base/'legacy'
         review(legacy,'--demo','--legacy',blender=True)
@@ -236,9 +236,9 @@ class KitchenTests(unittest.TestCase):
         subprocess.run([os.environ.get('BLENDER','blender'),'-b','--python-exit-code','1',
                         '-P',ROOT/'fixtures/kitchen_reference.py'],cwd=self.base,check=True)
         original = original_bounds(self.base/'k.bin')
-        meshes = dict(triangles(*read_glb(self.out/'ambiente.glb')))
+        meshes = dict(triangles(*read_glb(self.out/'scene.glb')))
         self.assertEqual({int(n.split('_')[-1]) for n in meshes},set(original))
-        boxes = [line.split()[0] for line in (self.out/'ambiente.pipe').read_text().splitlines()
+        boxes = [line.split()[0] for line in (self.out/'scene.pipe').read_text().splitlines()
                  if ' = box(' in line]
         self.assertEqual(len(boxes),672)
         for name in boxes:
@@ -250,9 +250,9 @@ class KitchenTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             compare_boxes(changed,bounds)
 
-    @unittest.skipUnless(os.getenv('OPUS_PARITY')=='1','optional Scout loader')
+    @unittest.skipUnless(os.getenv('CLAY_PARITY')=='1','optional Scout loader')
     def test_scout(self):
-        subprocess.run(['node',ROOT/'test_scout.mjs',self.out/'ambiente.glb'],check=True)
+        subprocess.run(['node',ROOT/'test_scout.mjs',self.out/'scene.glb'],check=True)
 
 
 if __name__ == '__main__':

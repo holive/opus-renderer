@@ -11,7 +11,7 @@ export function localPreview({$,download,toast}){
  const request=(path,options={})=>fetch(path,{
   ...options,mode:'same-origin',redirect:'error',credentials:'omit',cache:'no-store',
   signal:AbortSignal.timeout?.(120000),
-  headers:{'X-Opus-Token':token,...options.headers}
+  headers:{'X-Scout-Token':token,...options.headers}
  })
  let enabled=true,current=null,timer,image,running=false
  function display(text,busy){
@@ -19,7 +19,7 @@ export function localPreview({$,download,toast}){
   status.textContent=text
   toggle.setAttribute('aria-busy',String(busy))
   save.disabled=busy
-  save.title=busy?'Aguarde a imagem final':enabled?'Baixar imagem V2':clayTitle
+  save.title=busy?'Wait for the final image':enabled?'Download V2 image':clayTitle
  }
  function clear(){
   clearTimeout(timer)
@@ -43,7 +43,7 @@ export function localPreview({$,download,toast}){
     if(job!==current)return
     const next=new Image()
     next.id='v2Image'
-    next.alt='Render V2 do enquadramento atual'
+    next.alt='V2 render of the current view'
     next.src=URL.createObjectURL(blob)
     try{await next.decode()}
     finally{if(job!==current||!next.naturalWidth)URL.revokeObjectURL(next.src)}
@@ -51,7 +51,7 @@ export function localPreview({$,download,toast}){
     clear()
     image=next
     $('guides').before(next)
-    if(quality==='draft')display('V2 · Refinando…',true)
+    if(quality==='draft')display('V2 · Refining…',true)
     else{
      display('',false)
      save.title+=' · '+next.naturalWidth+' × '+next.naturalHeight
@@ -60,7 +60,7 @@ export function localPreview({$,download,toast}){
   }catch{
    if(job===current){
     toggle.click()
-    toast('V2 indisponível. Confira o servidor local e ative V2 para tentar de novo.')
+    toast('V2 unavailable. Check the local server and turn V2 back on to retry.')
    }
   }finally{
    running=false
@@ -78,7 +78,7 @@ export function localPreview({$,download,toast}){
    return
   }
   const job=current={source,data:JSON.parse(source),ready:false}
-  display('V2 · Preparando…',true)
+  display('V2 · Preparing…',true)
   timer=setTimeout(()=>{job.ready=true;render(job)},240)
  }
  function activate(refresh){
@@ -87,9 +87,9 @@ export function localPreview({$,download,toast}){
   function sync(){
    toggle.classList.toggle('active',enabled)
    toggle.setAttribute('aria-pressed',String(enabled))
-   toggle.title=enabled?'Voltar à vista em clay':'Renderizar com materiais no V2'
+   toggle.title=enabled?'Return to clay':'Render with materials in V2'
    glass.disabled=enabled
-   glass.title=enabled?'O V2 sempre inclui os vidros':''
+   glass.title=enabled?'V2 always renders glass':''
    refresh()
   }
   toggle.onclick=()=>{enabled=!enabled;sync()}
@@ -100,9 +100,9 @@ export function localPreview({$,download,toast}){
   get enabled(){return enabled},
   async scene(){
    const res=await request('/scene.glb')
-   if(!res.ok)throw Error('Use o endereço atual do servidor V2.')
-   return new File([await res.blob()],'Ambiente.glb',{type:'model/gltf-binary'})
+   if(!res.ok)throw Error('Use the current V2 server URL.')
+   return new File([await res.blob()],'Room.glb',{type:'model/gltf-binary'})
   },
-  save(){if(image&&!save.disabled)download(image.src,'Opus-V2.png')}
+  save(){if(image&&!save.disabled)download(image.src,'V2.png')}
  }
 }

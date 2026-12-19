@@ -1,0 +1,7 @@
+# Cabinet in meters. XY is the floor plane and Z is height.
+left_panel = box(0.018,0.55,0.72,at=(-0.391,0,0.46))
+right_panel = box(0.018,0.55,0.72,at=(0.391,0,0.46))
+base = box(0.764,0.55,0.018,at=(0,0,0.109))
+shelf = box(0.764,0.51,0.018,at=(0,0,0.46))
+countertop = box(0.84,0.60,0.03,at=(0,0,0.835)) | bevel(all,0.002,segs=3)
+pane = box(0.796,0.006,0.716,at=(0,-0.280,0.46)) | mat("glass")

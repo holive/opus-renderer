@@ -3,7 +3,7 @@ import tempfile, os
 
 from pathlib import Path
 import json
-html=Path(__file__).resolve().parent/'dist/Opus-Scout.html'
+html=Path(__file__).resolve().parent/'dist/Scout.html'
 with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
  os.chdir(tmp)
  b=p.chromium.launch(executable_path=os.getenv('CHROMIUM'), args=['--enable-unsafe-swiftshader'])
@@ -32,14 +32,14 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
  pg.mouse.wheel(0,-46)
  for control,value in [('shift',.125),('height',1.57),('near',.19)]:
   pg.eval_on_selector('#'+control,'(el,v)=>{el.value=v;el.dispatchEvent(new Event("input"))}',value)
- pg.click('#save');pg.fill('#shotName','Teste vertical');pg.click('#ok')
+ pg.click('#save');pg.fill('#shotName','Portrait test');pg.click('#ok')
  assert pg.locator('.thumb').count()==6
  download('#export','custom.json')
  shot=json.load(open('custom.json'))['shots'][-1]
  assert abs(shot['position'][2]-1.57)<.001 and shot['shift']==.125 and shot['focal']==35 and shot['aspect']==.5625 and not shot['level'],shot
  download('#png','custom.png')
  pg.click('.card:last-child .more');pg.click('#earlier')
- assert pg.inner_text('.card:nth-child(5) span')=='Teste vertical'
+ assert pg.inner_text('.card:nth-child(5) span')=='Portrait test'
  pg.reload();pg.wait_for_selector('#loading',state='hidden')
  assert pg.locator('.thumb').count()==6
  pg.set_input_files('#file','kitchen.json');pg.click('#ok')

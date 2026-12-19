@@ -21,9 +21,9 @@ class LocalPreviewTests(unittest.TestCase):
     def setUpClass(cls):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
-            shutil.copyfile(ROOT/'exemplo.pipe', work/'exemplo.pipe')
+            shutil.copyfile(ROOT/'example.pipe', work/'example.pipe')
             bob = Path(shutil.which(os.environ.get('BOB', 'bob'))).resolve()
-            subprocess.run([bob, 'eval', '--scene', '--out', 'cabinet.glb', 'exemplo.pipe'],
+            subprocess.run([bob, 'eval', '--scene', '--out', 'cabinet.glb', 'example.pipe'],
                            cwd=work, check=True, capture_output=True)
             cls.glb = (work/'cabinet.glb').read_bytes()
         session = preview_session(b"connect-src 'none'", cls.glb)
@@ -34,13 +34,13 @@ class LocalPreviewTests(unittest.TestCase):
         cls.addClassCleanup(cls.server.shutdown)
         cls.shot = dict(name='Front', position=[0,-2,.46], target=[0,0,.46], focal=36,
                         aspect=2, shiftX=0, shift=0, near=.01)
-        cls.camera = dict(sceneId=cls.server.scene_id, format='opus-scout/1', units='meters',
+        cls.camera = dict(sceneId=cls.server.scene_id, format='scout/1', units='meters',
                           frame=None, metersPerUnit=1, up='Z', sensorMM=36, sensorFit='AUTO',
                           far=500, shots=[cls.shot], quality='draft')
 
     def request(self, path, status, body=None, auth=True, **headers):
         if auth:
-            headers['X-Opus-Token'] = self.server.token
+            headers['X-Scout-Token'] = self.server.token
         if body is not None:
             headers['Content-Type'] = 'application/json'
         with closing(HTTPConnection(self.server.host, timeout=30)) as client:

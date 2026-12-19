@@ -38,10 +38,10 @@ def _key(compiler, command, sources):
 
 
 def _slot(target):
-    root = os.getenv('OPUS_CACHE_DIR')
+    root = os.getenv('CLAY_CACHE_DIR')
     if not root:
         base = os.getenv('XDG_CACHE_HOME') or Path.home() / '.cache'
-        root = Path(base) / 'opus-renderer'
+        root = Path(base) / 'clay-renderer'
     folder = Path(root)
     if not folder.is_absolute():
         raise OSError('Cache path must be absolute')
@@ -52,7 +52,7 @@ def _slot(target):
         if info.st_uid != os.geteuid() or info.st_mode & 0o077:
             raise OSError('Unsafe cache directory')
         flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK
-        fd = os.open(f'opus-{target}-v1.cache', flags, 0o600, dir_fd=directory)
+        fd = os.open(f'clay-{target}-v1.cache', flags, 0o600, dir_fd=directory)
     finally:
         os.close(directory)
     info = os.fstat(fd)
@@ -70,7 +70,7 @@ def build_native(target, work):
     compiler = shutil.which('g++') or 'g++'
     command = [compiler, *FLAGS]
     if target == 'render':
-        command.append('-DOPUS_BOB')
+        command.append('-DRENDER_BOB')
     command.extend([source, '-l:' + EMBREE, '-o'])
     output = work / target
 
@@ -78,7 +78,7 @@ def build_native(target, work):
         subprocess.run([*command, output], check=True)
         return output
 
-    if os.getenv('OPUS_NO_CACHE') == '1':
+    if os.getenv('CLAY_NO_CACHE') == '1':
         return compile_job()
     compiled = False
     try:

@@ -6,15 +6,16 @@ import bpy
 from mathutils import Vector
 import json
 import math
+import re
 from pathlib import Path
 import sys
 
 
 def import_cameras(data):
-    if (data.get('format') != 'opus-scout/1' or data.get('up') != 'Z'
+    if (not re.fullmatch(r'(?:[a-z]+-)?scout/1', str(data.get('format'))) or data.get('up') != 'Z'
             or data.get('sensorFit') != 'AUTO' or data.get('sensorMM') != 36
             or data.get('units') != 'meters' or data.get('far') != 500):
-        raise ValueError('Expected an Opus Scout v1 camera export')
+        raise ValueError('Expected a Scout v1 camera export')
     shots = data['shots']
     if not isinstance(shots, list) or not 1 <= len(shots) <= 100:
         raise ValueError('Expected 1 to 100 shots')
@@ -22,7 +23,7 @@ def import_cameras(data):
     units = base.unit_settings.scale_length if base.unit_settings.system != 'NONE' else 1
     if not math.isclose(units, data['metersPerUnit'], rel_tol=1e-5):
         raise ValueError('Source and shot units differ. Open the matching scene.')
-    group = bpy.data.collections.new('Opus Scout')
+    group = bpy.data.collections.new('Scout')
     base.collection.children.link(group)
     formats = {}
     # A standalone GLB has no Blender timeline. Use the saved source pose.

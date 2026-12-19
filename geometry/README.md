@@ -1,12 +1,14 @@
-# Opus 3D · Geometria com Bob
+# Build and review a room with Bob
 
-Para começar, anexe as referências do mesmo ambiente e peça ao agente que leia [Opus-Geometria.txt](Opus-Geometria.txt) na branch de trabalho. O agente interpreta as imagens, modela as peças em Bob e calibra as câmeras. O programa confere sólidos e gera as vistas a partir desse modelo. Uma única foto permite começar, com incertezas explícitas sobre o que ela não mostra.
+Attach photos or drawings of the same room and ask ChatGPT to follow the [modeling guide](modeling.txt). ChatGPT interprets the images, writes the Bob model and matches the cameras to the references. The review script checks the solids and renders the model. One photo is enough to start. Record any assumptions about depth and hidden surfaces.
 
-![Cozinha 01 em clay com Bob e Embree](cozinha-bob.jpg)
+![Kitchen 01 rendered in clay with Bob and Embree](kitchen-bob.jpg)
 
-## Reproduzir a cozinha
+## Run the kitchen demo
 
-Use Linux x86-64, Python 3.10 ou superior, NumPy, Pillow, GCC com OpenMP, Embree 4 (libembree4.so.4), ImageMagick, Bash e Fontconfig. O Bob gera a geometria. O passe em clay usa Embree com oclusão de contato e realce das arestas. Não exige monitor, GPU ou Blender. Execute na raiz. Use a versão testada de [Bob](https://github.com/Bndrwe/bob/tree/4ce71b69ac513e14a93a383d2e23d03ce86464af) no PATH ou defina BOB.
+Use Linux x86-64, Python 3.10 or later, NumPy, Pillow, g++ with OpenMP, Embree 4 (`libembree4.so.4`), ImageMagick, Bash and Fontconfig. The Embree clay pass adds contact shadows and edge highlights. It runs without a display, GPU or Blender.
+
+Work from the repository root. If the [tested Bob build](https://github.com/Bndrwe/bob/tree/4ce71b69ac513e14a93a383d2e23d03ce86464af) is already on your PATH, skip to the last line. Otherwise, download it and verify the checksum before running it.
 
 ```bash
 mkdir -p projects/tools
@@ -16,94 +18,102 @@ export BOB="$PWD/projects/tools/bob"
 python3 geometry/review.py --demo --out projects/demo/bob
 ```
 
-A [cena de teste](demo/cozinha.pipe) reproduz a pose final da V1. Cada sufixo numérico identifica a peça no cache original. Há 2.097 objetos visíveis, incluindo 672 caixas. Folhas, vasos, tubos e peças de revolução têm aproximações de forma ou fechamento. A prancha preserva os quatro [enquadramentos](demo/cameras.json) do [exemplo em Workbench](cozinha-clay.jpg). A iluminação do clay é própria do passe em Embree.
+The [demo scene](demo/kitchen.pipe) reproduces the final pose of the V1 kitchen. Each numeric suffix identifies a part in the original cache. The scene has 2,097 visible objects, including 672 boxes. Leaves, vases, tubes and turned parts use approximate shapes or end caps. Compare the board with the [Workbench version](kitchen-clay.jpg). Both use the same [four cameras](demo/cameras.json), with different lighting.
 
-## Novo ambiente
+## Model a room
 
-1. Em `projects/<ambiente>/`, preserve os originais. Copie [exemplo-bob.json](exemplo-bob.json) como `projeto.json` e use [exemplo.pipe](exemplo.pipe) como ponto de partida. Os caminhos partem do JSON. O Git ignora a pasta de projetos.
-2. Classifique cada arquivo como `vista`, `planta`, `detalhe` ou `acabamento`. Cada vista e cada planta precisa de uma câmera exclusiva. Detalhes e acabamentos ficam no inventário. Para a comparação, use PNG, JPEG ou WebP com pixels quadrados. Preserve o PDF original e exporte a área útil em PNG, incluindo as cotas.
-3. Escreva um único script estático e autocontido em metros, com Z para cima. Consulte `"$BOB" spec`. Dê um nome único a cada sólido e prefixe auxiliares com `_`. Use nomes curtos de módulo e peça. Reserve `Glazing` para o Scout. Liste em `vidros` só os nomes das lâminas que devem desaparecer na prancha. As comparações mantêm todas as peças.
-4. Defina as câmeras no JSON. `eye` e `target` usam coordenadas globais em metros. Escolha `lens` em mm com sensor horizontal de 36 mm ou `ortho` com a largura visível em metros. `shift` desloca o centro do recorte para a direita e para cima em frações da largura. `near` corta em metros ao longo do eixo óptico. Para uma planta, use ortográfica vertical de cima para baixo e ajuste `near` para atravessar o teto. O vetor `up` orienta o topo da imagem e permite girar a planta.
-5. Prepare CAM_FRENTE (2004 × 1002), CAM_ESQUERDA, CAM_DIREITA e CAM_DETALHE (1000 × 752). Use CAM_REF_01, CAM_REF_02 etc. para as perspectivas de referência e CAM_PLANTA_01 etc. para as plantas. Cada comparação herda a proporção do original.
-6. Execute o inventário e duas revisões em pastas distintas. Confira visualmente os alinhamentos, as medidas conhecidas e as áreas inferidas.
+1. Save the originals in `projects/room/`, which Git ignores. Copy [example-bob.json](example-bob.json) to `project.json` there and start with [example.pipe](example.pipe). Paths in the JSON are relative to its directory.
+2. Give each reference a `type`. Each `view` and `plan` needs its own camera. A `detail` or `finish` stays in the inventory for visual reference. Use square-pixel PNG, JPEG or WebP files. For a PDF, keep the original and export a PNG that includes the dimensions.
+3. Write one self-contained static script in meters with Z up. Run `"$BOB" spec` for the syntax. Give each solid a unique name based on its module and part. Prefix helpers with `_`. Scout reserves the name `Glazing`. In `glass_parts`, list the panes to hide on the board. They stay visible in the reference comparisons.
+4. Set up cameras in `project.json`. Use `CAM_REF_01`, `CAM_REF_02` and so on for reference views and `CAM_PLAN_01` onward for floor plans. Each comparison uses the source image's aspect ratio. Add `CAM_FRONT` (2004 × 1002) and `CAM_LEFT`, `CAM_RIGHT`, `CAM_DETAIL` (1000 × 752 each) for the board.
 
-```bash
-python3 geometry/review.py projects/sala/projeto.json --check
-python3 geometry/review.py projects/sala/projeto.json --out projects/sala/r01
-python3 geometry/review.py projects/sala/projeto.json --out projects/sala/r02
-```
+| Camera field | How to set it |
+| --- | --- |
+| `eye`, `target` | Give both points in world coordinates, in meters. |
+| `lens` or `ortho` | Choose a focal length in mm on a 36 mm horizontal sensor or an orthographic width in meters. |
+| `shift` | Move the center of the crop right and up, in fractions of the image width. |
+| `near` | Set the clipping distance along the optical axis in meters. For a plan, point an orthographic camera straight down and clip through the ceiling. |
+| `up` | Set which direction points to the top of the image. Use this to rotate a plan. |
 
-`--check` confere o inventário antes da modelagem. A revisão completa gera o script editável, `ambiente.glb`, `cameras.json`, `solidos.json`, quatro PNGs e `prancha.png`. Cada `comparacao_ref_*.png` ou `comparacao_planta_*.png` reúne original, clay e sobreposição de 50%. Preserve também o projeto.json e os anexos. A aprovação dos sólidos verifica fechamento e volume positivo. Ainda é necessário conferir interferências entre peças, folgas e medidas de fabricação.
-
-O [Scout Web](../scout/README.md) abre o GLB localmente e reconhece o grupo de vidros. A revisão usa a pose do quadro zero do Bob e ignora as luzes e a câmera do script.
-
-## Imagens com o V2
-
-Depois da revisão, renderize o próprio `ambiente.glb` na raiz do repositório. Esta etapa usa Python, NumPy, Pillow, g++ com OpenMP e Embree 4. O V2 monta a cena uma vez para todas as câmeras do lote e a descarta no fim. Não precisa do executável do Bob nem do Blender para renderizar o GLB pronto.
+Check the inventory first. Review the main volumes in `r01`, then adjust the model and check the details in `r02`.
 
 ```bash
-python3 geometry/render_v2.py projects/demo/bob/ambiente.glb --materials geometry/demo/finishes.json --out projects/demo/v2
+python3 geometry/review.py projects/room/project.json --check
+python3 geometry/review.py projects/room/project.json --out projects/room/r01
+python3 geometry/review.py projects/room/project.json --out projects/room/r02
 ```
 
-Use uma pasta nova ou vazia. O resultado inclui um PNG por câmera e um `manifest.json` com o ID do GLB, as contagens de peças e triângulos e a lista de imagens. Primeiro vêm as referências e plantas, depois as quatro vistas da prancha. Use `--shot 2` para selecionar a segunda câmera. O lado maior da imagem tem 1.920 pixels por padrão. Para um teste rápido, use `--size 640 --samples 4`. O padrão é até 14 amostras de iluminação por ponto.
+The review uses Bob's frame-zero pose and ignores the script's lights and camera. It writes `scene.pipe`, `scene.glb`, `cameras.json`, `solids.json`, four PNG views and `board.png`. Each `comparison_ref_*.png` or `comparison_plan_*.png` shows the original, the clay view and a 50% overlay. Keep `project.json` and the original references with the source script.
 
-### Luz e qualidade
+A solid passes when it is closed and has positive volume. Check clearances, collisions and fabrication dimensions separately. Open the GLB in [Scout Web](../scout/README.md#public-viewer) to inspect the room and toggle the glass panes.
 
-Por padrão, `--quality realistic` simula luz do dia e aproxima um rebote difuso com transferência de cor. O V2 calcula sombras suaves, reflexos, brilho especular GGX e refração no vidro. As superfícies emissivas funcionam como luminárias locais aproximadas, limitadas às 32 maiores. O cálculo usa um reflexo e até oito interfaces transparentes. A iluminação externa depende da orientação das aberturas.
+## Render with V2
 
-- `--daylight 0.72 -0.49 0.24` dá a direção padrão da cena para a fonte, nos eixos X, Y, Z. Ajuste a direção conforme a janela. O vetor não pode ser zero.
-- `--samples 24` começa com 12 amostras e refina bordas e regiões de luz variável até 24. O modo adaptativo entra a partir de 8 amostras. `--uniform` usa o orçamento inteiro em todas as superfícies difusas.
-- `--quality studio` mantém a iluminação anterior e ignora a direção da luz do dia.
-
-O [Scout local](../scout/README.md#local-v2-preview) mantém a cena em memória entre os movimentos da câmera.
-
-Para usar as câmeras de um cliente, abra o mesmo GLB no Scout Web e exporte o JSON. Exemplo para a sala da seção anterior
+Once you have the GLB, you can render it without Bob or Blender. V2 needs Python, NumPy, Pillow, g++ with OpenMP and Embree 4. It builds the scene once per batch and releases it after the last shot.
 
 ```bash
-python3 geometry/render_v2.py projects/sala/r02/ambiente.glb --scout projects/sala/Opus-Cameras.json --out projects/sala/v2
+python3 geometry/render_v2.py projects/demo/bob/scene.glb --materials geometry/demo/finishes.json --out projects/demo/v2
 ```
 
-O JSON substitui a lista de câmeras do GLB. O V2 confere o ID do arquivo e a escala em metros. Se o GLB mudar, exporte as câmeras novamente. A opção de ocultar vidros só afeta a prévia no Scout. O código do Scout neste repositório lê os deslocamentos da lente e o corte frontal das perspectivas Bob dentro dos limites do visor. Para plantas ortográficas ou câmeras com rotação em torno do eixo óptico, use o GLB diretamente.
+Choose a new or empty directory. It will contain one PNG per camera and a `manifest.json` with the GLB ID, part and triangle counts and image list. The reference views and plans come first, followed by the four board views. Use `--shot 2` for the second camera. The defaults are 1,920 pixels on the long edge and up to 14 lighting samples per point. For a quick check, try `--size 640 --samples 4`.
 
-### Acabamentos
+### Lighting and quality
 
-Sem `--materials`, o V2 aproxima os materiais do Bob usando cor, metal, rugosidade, emissão e transmissão. O render não reproduz mapas de textura, luzes do script nem a animação de montagem da cozinha. Para personalizar os acabamentos, passe um arquivo JSON do projeto com as chaves abaixo.
+The default `--quality realistic` simulates daylight and approximates one diffuse bounce with color transfer. V2 computes soft shadows, reflections, GGX highlights and glass refraction. It uses the 32 largest emissive surfaces as approximate local lights and traces one reflection and up to eight transparent interfaces.
+
+- `--daylight 0.72 -0.49 0.24` gives the default XYZ direction from the scene toward the light. Adjust it to suit the windows. The vector must be nonzero.
+- `--samples 24` starts with 12 samples and refines edges and unevenly lit areas up to 24. Adaptive sampling starts at 8 samples. Use `--uniform` to spend the full budget on every diffuse surface.
+- `--quality studio` uses the original studio lighting and ignores the daylight direction.
+
+[Local Scout preview](../scout/README.md#local-v2-preview) keeps the scene in memory as you move the camera. To render saved shots, open the exact GLB in Scout Web and export its camera JSON.
+
+```bash
+python3 geometry/render_v2.py projects/room/r02/scene.glb --scout projects/room/Cameras.json --out projects/room/v2
+```
+
+The JSON replaces the embedded camera list. V2 checks the GLB ID and meter scale. If the GLB changes, export the cameras again. Hiding glass affects only the clay preview. Scout reads perspective lens shifts and near clipping within its control limits. For orthographic plans or camera roll, render the embedded GLB cameras directly.
+
+### Finishes
+
+Without `--materials`, V2 estimates finishes from Bob's color, metallic, roughness, emission and transmission values. It skips texture maps, script lights and the kitchen assembly animation. To override finishes, pass a project JSON file like this one.
 
 ```json
 {
   "materials": {
-    "carvalho": {"color": "#9d7050", "specular": 0.03, "finish": "wood"}
+    "oak": {"color": "#9d7050", "specular": 0.03, "finish": "wood"}
   },
-  "parts": {"lateral_*": "carvalho"}
+  "parts": {"*_panel": "oak"}
 }
 ```
 
-As regras usam os nomes das peças no GLB e aceitam padrões como `*` e `?`. A última regra aplicável prevalece. Uma regra sem correspondência interrompe a execução. Use cores `#RRGGBB`, reflexão especular de 0 a 1 e um dos acabamentos `plain`, `wall`, `wood`, `wood_horizontal`, `stone`, `tile`, `reeded`, `glass`, `light`, `metal`, `sky` ou `floor`. A [paleta da cozinha](demo/finishes.json) cobre as 2.097 peças da demonstração.
+Rules match GLB part names and accept `*` and `?` wildcards. The last matching rule wins. If a rule matches nothing, the render stops. Use `#RRGGBB` colors and a specular value from 0 to 1. Available finishes are `plain`, `wall`, `wood`, `wood_horizontal`, `stone`, `tile`, `reeded`, `glass`, `light`, `metal`, `sky` and `floor`. The [demo palette](demo/finishes.json) covers all 2,097 kitchen parts.
 
-## Desempenho
+## Performance
 
-O passe em clay e o V2 para Bob reutilizam os executáveis compilados. O cache fica em `$XDG_CACHE_HOME/opus-renderer` ou `~/.cache/opus-renderer`. Só os binários e suas assinaturas ficam lá. Os modelos e imagens continuam nas pastas de trabalho. Mudanças no código, na configuração da compilação ou nas ferramentas verificadas invalidam a entrada. Mantenha o g++ instalado. Use `OPUS_CACHE_DIR` com caminho absoluto e privado ou `OPUS_NO_CACHE=1` para recompilar.
+The clay pass and V2 reuse compiled binaries. The cache holds binaries and their signatures under `$XDG_CACHE_HOME/clay-renderer` or `~/.cache/clay-renderer`. Models and images stay in the working directories. The cache entry expires when source files, build options or the tools used to compile them change. Keep g++ installed. Set `CLAY_CACHE_DIR` to an absolute private path or use `CLAY_NO_CACHE=1` to recompile.
 
-Para comparar versões na mesma máquina, execute a primeira linha na versão de referência e a segunda depois da alteração. Preserve o GLB e a paleta.
+Run the first command on the baseline revision and the second after your change. Use the same machine, GLB and palette.
 
 ```bash
-python3 geometry/benchmark_v2.py projects/demo/bob/ambiente.glb --materials geometry/demo/finishes.json --shot 2 > projects/base.json
-python3 geometry/benchmark_v2.py projects/demo/bob/ambiente.glb --materials geometry/demo/finishes.json --shot 2 --against projects/base.json
+python3 geometry/benchmark_v2.py projects/demo/bob/scene.glb --materials geometry/demo/finishes.json --shot 2 > projects/base.json
+python3 geometry/benchmark_v2.py projects/demo/bob/scene.glb --materials geometry/demo/finishes.json --shot 2 --against projects/base.json
 ```
 
-O teste mede o comando completo, separa a compilação inicial e compara a mediana de três execuções com cache. Verifica a estabilidade dos PNGs entre repetições da mesma versão e falha se a mediana aumentar mais de 20% por padrão. Ajuste com `--max-slowdown`. Omita `--shot` para medir o lote completo.
+The benchmark times the full command, reports the initial build separately and compares the median of three cached runs. It checks that each version produces identical PNGs across repeats. A slowdown above 20% fails by default. Use `--max-slowdown` to change the threshold. Omit `--shot` to measure the full batch.
 
-## Compatibilidade e testes
+## Compatibility and tests
 
-Com Blender 4.3.2, acrescente `--save-blend` ao comando Bob para obter uma cópia estática editável com as câmeras e a primeira vista ativa. Os vidros selecionados recebem o material Vidro Scout. O script .pipe continua sendo a fonte para edições paramétricas. Usar [o inventário anterior](exemplo.json) com a chave `blend` mantém a revisão original, inclusive `frame` e `materiais_vidro`. Para reproduzir a cozinha anterior, use `--demo --legacy`. Workbench requer um contexto gráfico funcional.
+With Blender 4.3.2, add `--save-blend` to a Bob review to export an editable static copy with the first view active. Selected panes use the material `Scout glass`. Keep the `.pipe` for parametric edits. For an existing Blender project, use the [Blender example](example.json) with `blend`, optional `frame` and `glass_materials`. Run `--demo --legacy` for the original kitchen in Workbench, which needs a working graphics context.
+
+The review command still accepts the original Portuguese project format. New reviews use English filenames and camera names. Keep the exact GLB paired with each saved Scout export. Rebuilding a GLB can change its ID.
 
 ```bash
 python3 -m unittest discover -s geometry -v
-# Comparação completa com Blender e com o carregador real do Scout (Node 22+)
+# Include Blender and the Scout loader (Node.js 22+).
 (cd scout && npm ci)
-OPUS_PARITY=1 python3 -m unittest discover -s geometry -v
+CLAY_PARITY=1 python3 -m unittest discover -s geometry -v
 ```
 
-A comparação completa recria a cena de referência de [fixtures](fixtures/kitchen_reference.py), confere os IDs visíveis e as seis extremidades das 672 caixas com tolerância de 0,01 mm. Para cada câmera, exige que mais de 90% das bordas fortes do Workbench tenham correspondência em até três pixels no clay e mais de 85% no sentido inverso. O teste desloca a imagem 12 pixels para verificar a sensibilidade. Os limites comparam contornos, sem exigir iluminação idêntica. A suíte também reabre a cópia .blend do armário, confere o recorte da planta e testa o vidro e as sobreposições.
+The full suite rebuilds the [reference kitchen](fixtures/kitchen_reference.py), checks visible IDs and compares the six bounds of all 672 boxes within 0.01 mm. For every camera, more than 90% of strong Workbench edges must fall within three pixels of a clay edge, and more than 85% must match in the other direction. A 12-pixel shift tests whether the comparison catches misalignment.
 
-Os testes do V2 verificam as posições de marcas coloridas em imagens renderizadas, o corte da planta, o enquadramento vertical, a troca de acabamento e a rejeição de arquivos incompatíveis. O filme original continua usando o `k.bin` da raiz com `bash start.sh` e `python3 encode.py`.
+Other tests reopen the cabinet in Blender, check glass visibility and overlays, and verify floor plan clipping. V2 tests locate colored markers in rendered images, check portrait framing and material overrides, and reject incompatible inputs. The [kitchen film](../docs/guide.md#kitchen-film) still uses the root `k.bin`.

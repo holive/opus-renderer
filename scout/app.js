@@ -6,8 +6,8 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const copy=s=>JSON.parse(JSON.stringify(s))
 const info=JSON.parse($('scene').textContent)
 const canvas=$('view'),gate=$('gate'),stage=$('viewport'),dlg=$('modal')
-const storage='opus.scout.1.'+info.sceneId
-const fmt=n=>Number(n.toFixed(2)).toString().replace('.',',')
+const storage='scout.1.'+info.sceneId
+const fmt=n=>Number(n.toFixed(2)).toString()
 const ratios={'16:9':16/9,'4:5':.8,'1:1':1,'9:16':9/16,'2:1':2,'4:3':4/3}
 function aspectName(v){return Object.keys(ratios).find(k=>Math.abs(ratios[k]-v)<.005)||fmt(v)+':1'}
 let engine,s,initial,shots=[],index=0,mode='orbit',guide=0,undo=[],dirty=false
@@ -19,11 +19,11 @@ function toast(text){
 }
 function normalized(raw){
  let t=copy(raw)
- if(typeof t.name!=='string'||!t.name.trim()||t.name.length>120)throw Error('Nome de câmera inválido')
- for(const a of [t.position,t.target])if(!Array.isArray(a)||a.length!==3||!a.every(n=>Number.isFinite(n)&&Math.abs(n)<1e6))throw Error('Coordenadas inválidas')
- if(eye(t).distanceTo(aim(t))<.001||Math.abs(dir(t).z)>.9999)throw Error('Direção inválida')
+ if(typeof t.name!=='string'||!t.name.trim()||t.name.length>120)throw Error('Invalid camera name')
+ for(const a of [t.position,t.target])if(!Array.isArray(a)||a.length!==3||!a.every(n=>Number.isFinite(n)&&Math.abs(n)<1e6))throw Error('Invalid coordinates')
+ if(eye(t).distanceTo(aim(t))<.001||Math.abs(dir(t).z)>.9999)throw Error('Invalid direction')
  for(const [key,lo,hi] of [['focal',1,1000],['aspect',.05,20],['shift',-5,5],['shiftX',-5,5],['near',.001,499]]){
-  if(!Number.isFinite(t[key])||t[key]<lo||t[key]>hi)throw Error('Parâmetro de câmera inválido')
+  if(!Number.isFinite(t[key])||t[key]<lo||t[key]>hi)throw Error('Invalid camera setting')
  }
  t.level=Math.abs(t.position[2]-t.target[2])<.00001
  t.glass=!!t.glass
@@ -31,17 +31,17 @@ function normalized(raw){
 }
 function parse(text){
  const j=JSON.parse(text)
- if(j.format!=='opus-scout/1'||j.sceneId!==info.sceneId)throw Error('Use o JSON desta cena do Opus Scout.')
- if(!Array.isArray(j.shots)||!j.shots.length||j.shots.length>100)throw Error('Escolha de 1 a 100 câmeras.')
+ if(!/^(?:[a-z]+-)?scout\/1$/.test(j.format)||j.sceneId!==info.sceneId)throw Error('Use the Scout JSON for this scene.')
+ if(!Array.isArray(j.shots)||!j.shots.length||j.shots.length>100)throw Error('Choose 1 to 100 cameras.')
  return j.shots.map(normalized)
 }
 function json(selection=shots){
- return JSON.stringify({format:'opus-scout/1',sceneId:info.sceneId,scene:info.title,frame:info.frame,
+ return JSON.stringify({format:'scout/1',sceneId:info.sceneId,scene:info.title,frame:info.frame,
   metersPerUnit:info.metersPerUnit,units:'meters',up:'Z',sensorFit:'AUTO',sensorMM:36,far:500,
   secondsPerShot:+$('pace').value,shots:selection},null,2)
 }
 function persist(){
- try{localStorage.setItem(storage,json())}catch{toast('Exporte o JSON para guardar a seleção.')}
+ try{localStorage.setItem(storage,json())}catch{toast('Export the JSON to keep your shots.')}
 }
 function download(url,name){
  const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove()
@@ -77,7 +77,7 @@ function update(){
  $('level').setAttribute('aria-checked',s.level)
  all('[data-r]').forEach(b=>b.classList.toggle('active',b.dataset.r===aspectName(s.aspect)))
  all('#primes button').forEach(b=>b.classList.toggle('active',Number(b.textContent)===s.focal))
- $('current').textContent=playing?'Prévia':dirty?'Novo enquadramento':s.name
+ $('current').textContent=playing?'Preview':dirty?'Unsaved view':s.name
  $('readout').textContent=fmt(s.focal)+' mm　·　'+aspectName(s.aspect)
  $('undo').disabled=!undo.length
  $('play').disabled=shots.length<2
@@ -115,7 +115,7 @@ function list(scroll=false){
   const img=card.querySelector('img')
   img.src=thumb(t)
   if(t.aspect<1)img.style.objectFit='contain'
-  m.title='Editar '+t.name;m.setAttribute('aria-label',m.title)
+  m.title='Edit '+t.name;m.setAttribute('aria-label',m.title)
   b.onclick=()=>select(i);m.onclick=()=>{stop();modal('edit',i)}
   box.append(card)
  })
@@ -133,16 +133,16 @@ function modal(kind,i=0){
  $('editTools').hidden=$('exportOne').hidden=$('replace').hidden=!editMode
  $('earlier').disabled=i===0;$('later').disabled=i===shots.length-1
  $('remove').disabled=shots.length===1
- $('caption').textContent=({edit:'Editar ângulo',save:'Salvar ângulo',help:'Como usar o Scout',remove:'Excluir ângulo?',load:'Importar câmeras?'})[kind]
- $('question').textContent=kind==='remove'?shots[i].name:kind==='load'?'A seleção importada substituirá a lista atual neste navegador.':''
- $('ok').textContent=({remove:'Excluir',help:'Entendi',load:'Importar',save:'Salvar',edit:'Concluir'})[kind]
- if(input)$('shotName').value=editMode?shots[i].name:'Ângulo '+String(shots.length+1).padStart(2,'0')
+ $('caption').textContent=({edit:'Edit shot',save:'Save shot',help:'How to use Scout',remove:'Delete shot?',load:'Import cameras?'})[kind]
+ $('question').textContent=kind==='remove'?shots[i].name:kind==='load'?'Importing replaces the current shot list in this browser.':''
+ $('ok').textContent=({remove:'Delete',help:'Got it',load:'Import',save:'Save',edit:'Done'})[kind]
+ if(input)$('shotName').value=editMode?shots[i].name:'Shot '+String(shots.length+1).padStart(2,'0')
  if(!dlg.open)dlg.showModal()
  if(input)$('shotName').select()
 }
 let incoming
 $('close').onclick=()=>dlg.close()
-$('save').onclick=()=>{if(shots.length>=100)return toast('Limite de 100 câmeras.');modal('save')}
+$('save').onclick=()=>{if(shots.length>=100)return toast('You can save up to 100 shots.');modal('save')}
 $('help').onclick=()=>{stop();modal('help')}
 $('remove').onclick=()=>modal('remove',edit)
 function apply(kind){
@@ -167,26 +167,26 @@ function exportFile(selection,name){
  download(url,name);setTimeout(()=>URL.revokeObjectURL(url),3000)
 }
 $('exportOne').onclick=()=>{
- exportFile([shots[edit]],'Opus-Camera-'+String(edit+1).padStart(2,'0')+'.json')
- dlg.close();toast('Câmera exportada')
+ exportFile([shots[edit]],'Camera-'+String(edit+1).padStart(2,'0')+'.json')
+ dlg.close();toast('Camera exported')
 }
 $('export').onclick=()=>{
  stop()
- exportFile(shots,'Opus-Cameras.json')
- toast(dirty?'Exportei os ângulos salvos. A vista atual ainda não foi salva.':'Câmeras exportadas · '+shots.length)
+ exportFile(shots,'Cameras.json')
+ toast(dirty?'Exported saved shots. The current view is still unsaved.':'Cameras exported · '+shots.length)
 }
 $('load').onclick=()=>{stop();$('file').click()}
 $('file').onchange=async e=>{
  const file=e.target.files[0];if(!file)return
  try{
-  if(file.size>2e6)throw Error('Arquivo grande demais')
+  if(file.size>2e6)throw Error('File too large')
   incoming=parse(await file.text());modal('load')
- }catch(e){toast(e instanceof SyntaxError?'JSON inválido':e.message)}
+ }catch(e){toast(e instanceof SyntaxError?'Invalid JSON':e.message)}
  $('file').value=''
 }
 $('png').onclick=()=>{
  stop();engine.draw(s,...dims(s.aspect,1920))
- download(canvas.toDataURL('image/png'),'Opus-Vista.png');draw()
+ download(canvas.toDataURL('image/png'),'View.png');draw()
 }
 $('home').onclick=()=>{remember();s=copy(initial);changed()}
 $('reset').onclick=()=>select(index)
@@ -194,7 +194,7 @@ $('undo').onclick=()=>{stop();if(undo.length){s=undo.pop();changed()}}
 $('grid').onclick=()=>{
  guide=(guide+1)%3;$('guides').className=['','thirds','center'][guide]
  $('grid').classList.toggle('active',!!guide)
- toast(['Sem guias','Regra dos terços','Centro'][guide])
+ toast(['No guides','Rule of thirds','Center'][guide])
 }
 function expand(){
  document.body.classList.toggle('zoom')
@@ -228,7 +228,7 @@ all('[data-mode]').forEach(b=>b.onclick=()=>{
  canvas.className=mode
  all('[data-mode]').forEach(x=>x.classList.toggle('active',x===b))
  $('pad').hidden=mode!=='walk'||!matchMedia('(pointer:coarse)').matches
- $('tip').textContent={orbit:'Arraste para orbitar · Duplo clique para focar',pan:'Arraste para mover · Roda para aproximar',walk:'Arraste para olhar · WASD para caminhar'}[mode]
+ $('tip').textContent={orbit:'Drag to orbit · Double-click to focus',pan:'Drag to pan · Scroll to zoom',walk:'Drag to look around · WASD to walk'}[mode]
 })
 function move(v){
  s.position=eye(s).add(v).toArray();s.target=aim(s).add(v).toArray()
@@ -334,7 +334,7 @@ $('play').onclick=()=>{
  if(playing)return stop()
  const start=performance.now(),duration=1000*Number($('pace').value)
  remember();playing=true
- $('play').innerHTML=$('stop').innerHTML+'Pausar'
+ $('play').innerHTML=$('stop').innerHTML+'Pause'
  function tick(t){
   const phase=Math.max(0,(t-start)/duration)
   let i=Math.floor(phase)
@@ -354,16 +354,17 @@ $('play').onclick=()=>{
  playTimer=requestAnimationFrame(tick)
 }
 async function start(){
- $('title').textContent=info.title;document.title=info.title+' · Opus Scout'
+ $('title').textContent=info.title;document.title=info.title+' · Scout'
  engine=await init(canvas)
  $('glass').hidden=!info.glass
  const c=engine.bounds.getCenter(vec([0,0,0]))
  const size=engine.bounds.getSize(vec([0,0,0])).length()
- const fallback={name:'Geral',position:c.clone().addScaledVector(vec([0,-1,.1]),size).toArray(),target:c.toArray(),focal:30,aspect:16/9,near:.03,shift:0,shiftX:0,glass:false}
+ const fallback={name:'Overview',position:c.clone().addScaledVector(vec([0,-1,.1]),size).toArray(),target:c.toArray(),focal:30,aspect:16/9,near:.03,shift:0,shiftX:0,glass:false}
  shots=(info.cameras.length?info.cameras:[fallback]).slice(0,100).map(normalized)
  initial=copy(shots[0])
  try{
-  const value=localStorage.getItem(storage)
+  const key=Object.keys(localStorage).find(k=>k.endsWith('.'+storage))
+  const value=localStorage.getItem(storage)??(key&&localStorage.getItem(key))
   if(value){
    shots=parse(value)
    const pace=JSON.parse(value).secondsPerShot
@@ -373,4 +374,4 @@ async function start(){
  $('pace').onchange=persist
  list();$('loading').hidden=true;new ResizeObserver(()=>repaint()).observe(stage)
 }
-start().catch(err=>{console.error(err);$('loading').textContent='Não foi possível abrir a cena. Use um navegador atualizado com WebGL 2 e aceleração gráfica.'})
+start().catch(err=>{console.error(err);$('loading').textContent='Could not open the scene. Use a current browser with WebGL 2 and hardware acceleration.'})

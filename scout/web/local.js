@@ -6,16 +6,16 @@ export function inspect(bytes){
  const d=new DataView(bytes)
  if(bytes.byteLength<28||d.getUint32(0,true)!==0x46546c67||d.getUint32(4,true)!==2||
     d.getUint32(8,true)!==bytes.byteLength||d.getUint32(16,true)!==0x4e4f534a)
-   throw Error('Escolha um arquivo GLB 2.0 válido.')
+   throw Error('Choose a valid GLB 2.0 file.')
  const size=d.getUint32(12,true)
  if(size>bytes.byteLength-28||d.getUint32(20+size+4,true)!==0x004e4942)
-   throw Error('O GLB deve incluir a geometria no próprio arquivo.')
+   throw Error('The GLB must include the geometry.')
  const doc=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,20,size)))
  if(doc.buffers?.length!==1||doc.buffers[0].uri!=null||doc.images?.some(img=>img.uri!=null))
-   throw Error('Este modelo usa arquivos externos. Exporte um GLB com tudo incorporado.')
- if(!doc.meshes?.length)throw Error('Não encontrei superfícies 3D neste GLB.')
+   throw Error('This model uses external files. Embed all resources in the GLB.')
+ if(!doc.meshes?.length)throw Error('This GLB contains no 3D surfaces.')
  if(doc.extensionsUsed?.some(k=>['KHR_draco_mesh_compression','EXT_meshopt_compression','KHR_meshopt_compression'].includes(k)))
-   throw Error('Exporte novamente em GLB, com a compressão de malha desativada.')
+   throw Error('Export the GLB again with mesh compression off.')
  return doc
 }
 
@@ -37,7 +37,7 @@ export async function geometry(bytes){
  header.setUint32(8,clean.length,true);header.setUint32(12,n,true)
  clean.fill(32,20,20+n);clean.set(json,20);clean.set(bin,20+n)
  const manager=new T.LoadingManager()
- manager.setURLModifier(()=>{throw Error('Recurso externo bloqueado.')})
+ manager.setURLModifier(()=>{throw Error('External resource blocked.')})
  const gltf=await new GLTFLoader(manager).parseAsync(clean.buffer,'')
  const root=gltf.scene
  root.rotation.x=Math.PI/2
@@ -53,7 +53,7 @@ export async function geometry(bytes){
   bounds.expandByObject(o)
  })
  const size=bounds.getSize(new T.Vector3()).length()
- if(!total||!Number.isFinite(size)||!size)throw Error('Não encontrei uma malha com dimensões válidas.')
+ if(!total||!Number.isFinite(size)||!size)throw Error('This GLB has no mesh with valid dimensions.')
  // Trim distant scenery to put the initial camera near the actual subject.
  const step=Math.max(1,Math.floor(total/20000))
  let offset=0
@@ -76,7 +76,7 @@ export async function geometry(bytes){
    dist=.86*spread
  }
  const defaults={shift:0,shiftX:0,glass:false,near:Math.max(.002,Math.min(.04,dist*.005))}
- const general={...defaults,name:'Vista geral',position:[c.x,c.y-dist,c.z],target:c.toArray(),aspect:16/9,focal:26}
+ const general={...defaults,name:'Overview',position:[c.x,c.y-dist,c.z],target:c.toArray(),aspect:16/9,focal:26}
  const cameras=[]
  for(const [index,cam] of (gltf.cameras||[]).entries()){
   const forward=cam.getWorldDirection(new T.Vector3())
@@ -87,13 +87,13 @@ export async function geometry(bytes){
   const calibration={}
   const extra=doc.cameras[index].extras
   if(doc.asset.generator==='bob'&&extra){
-   // Opus stores shifts in fractions of width. Scout uses the longer edge.
+   // The review camera stores shifts in fractions of width. Scout uses the longer edge.
    const scale=Math.min(1,cam.aspect)
    if(Number.isFinite(extra.shiftX)&&Math.abs(extra.shiftX*scale)<=5)calibration.shiftX=extra.shiftX*scale
    if(Number.isFinite(extra.shiftY)&&Math.abs(extra.shiftY*scale)<=5)calibration.shift=extra.shiftY*scale
    if(cam.near>=.001&&cam.near<=499)calibration.near=cam.near
   }
-  cameras.push({...defaults,...calibration,name:(cam.name||'Câmera').slice(0,80),position:eye.toArray(),
+  cameras.push({...defaults,...calibration,name:(cam.name||'Camera').slice(0,80),position:eye.toArray(),
    target:eye.clone().addScaledVector(forward,Math.max(.1,eye.distanceTo(c))).toArray(),
    aspect:cam.aspect,focal})
  }

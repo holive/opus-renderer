@@ -21,7 +21,7 @@ class NativeBuildTests(unittest.TestCase):
         self.header = root / 'bob_v2.hpp'
         self.header.write_text('#define VALUE 1\n')
         (self.base / 'render.cpp').write_text(
-            '#include "geometry/bob_v2.hpp"\n#ifdef OPUS_BOB\nint main(){return VALUE;}\n#endif\n')
+            '#include "geometry/bob_v2.hpp"\n#ifdef RENDER_BOB\nint main(){return VALUE;}\n#endif\n')
         self.clay = root / 'clay.cpp'
         self.clay.write_text('int main(){return 3;}\n')
         run = subprocess.run
@@ -32,7 +32,7 @@ class NativeBuildTests(unittest.TestCase):
             return run(command, **kwargs)
 
         for override in (patch.object(native, 'ROOT', root),
-                         patch.dict(os.environ, OPUS_CACHE_DIR=str(self.cache), OPUS_NO_CACHE='0'),
+                         patch.dict(os.environ, CLAY_CACHE_DIR=str(self.cache), CLAY_NO_CACHE='0'),
                          patch.object(subprocess, 'run', side_effect=capture_compile)):
             override.start()
             self.addCleanup(override.stop)
@@ -76,7 +76,7 @@ class NativeBuildTests(unittest.TestCase):
         self.assertEqual(self.build('clay').read_bytes(), binary)
         self.assertEqual(self.build('clay').read_bytes(), binary)
         self.assertEqual(self.compile_count(), 2)
-        os.environ['OPUS_NO_CACHE'] = '1'
+        os.environ['CLAY_NO_CACHE'] = '1'
         self.assertEqual(self.build('clay').read_bytes(), binary)
         self.assertEqual(self.compile_count(), 3)
 

@@ -88,7 +88,7 @@ class PreviewHandler(BaseHTTPRequestHandler):
             return False
         if self.command == 'GET' and self.path == '/?v2=' + server.token:
             return True
-        return self.headers.get_all('X-Opus-Token') == [server.token]
+        return self.headers.get_all('X-Scout-Token') == [server.token]
 
     def do_GET(self):
         if not self.authorized():
@@ -151,7 +151,7 @@ def main():
     args = parser.parse_args()
     try:
         html = INDEX.read_bytes() if INDEX.is_file() else b''
-        if b'X-Opus-Token' not in html or b"connect-src 'none'" not in html:
+        if b'X-Scout-Token' not in html or b"connect-src 'none'" not in html:
             raise ValueError('Build Scout Web first: cd scout && npm ci && node web/pack.mjs')
         if args.glb.stat().st_size > 100_000_000:
             raise ValueError('Scout accepts GLBs up to 100 MB')

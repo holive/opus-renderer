@@ -16,7 +16,7 @@ if len(args) > 1:
     s.frame_set(int(args[1]))
 dg = bpy.context.evaluated_depsgraph_get()
 groups = [[], []]
-glass_names = {'Reeded glass', 'Vidro Scout'}
+glass_names = {'Reeded glass', 'Scout glass', 'Vidro Scout'}
 units = s.unit_settings.scale_length if s.unit_settings.system != 'NONE' else 1.0
 
 
@@ -60,7 +60,7 @@ for inst in dg.object_instances:
 if not groups[0]:
     raise RuntimeError("No visible meshes in the active frame")
 buf = bytearray()
-gltf = dict(asset=dict(version="2.0", generator="Opus Scout"), scene=0, scenes=[dict(nodes=[])],
+gltf = dict(asset=dict(version="2.0", generator="Scout"), scene=0, scenes=[dict(nodes=[])],
             nodes=[], meshes=[], materials=[], bufferViews=[], accessors=[])
 
 
@@ -109,8 +109,9 @@ for ob in sorted(s.objects, key=lambda o: (o != s.camera, o.name)):
     if abs(forward.z) > .997:
         continue
     ratio = s.render.resolution_x * s.render.pixel_aspect_x / (s.render.resolution_y * s.render.pixel_aspect_y)
-    if ob.name in ('CAM_FRENTE', 'CAM_ESQUERDA', 'CAM_DIREITA', 'CAM_DETALHE'):
-        ratio = 2 if ob.name == 'CAM_FRENTE' else 1000/752
+    if ob.name in ('CAM_FRONT', 'CAM_LEFT', 'CAM_RIGHT', 'CAM_DETAIL',
+                   'CAM_FRENTE', 'CAM_ESQUERDA', 'CAM_DIREITA', 'CAM_DETALHE'):
+        ratio = 2 if ob.name in ('CAM_FRONT', 'CAM_FRENTE') else 1000/752
     v = c.data.sensor_fit == 'VERTICAL'
     scale = (max(1,ratio) if v else max(1,1/ratio) if c.data.sensor_fit=='HORIZONTAL' else 1)
     focal = c.data.lens * 36 / ((c.data.sensor_height if v else c.data.sensor_width) * scale)

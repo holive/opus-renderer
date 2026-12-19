@@ -5,8 +5,8 @@
 /shutter
 /render.log
 /shutter.log
-/Opus-Kitchen-V2.mp4
-/Opus-Kitchen-V2.png
-/Opus-Kitchen.blend[0-9]*
+/Kitchen-V2.mp4
+/Kitchen-V2.png
+/Kitchen.blend[0-9]*
 /projects/
 __pycache__/

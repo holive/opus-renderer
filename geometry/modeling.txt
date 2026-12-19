@@ -1,0 +1,59 @@
+Reconstruct a room with Bob
+
+Build one editable .pipe script from the supplied references. Define the cameras in project.json. Run the model, inspect the views and fix discrepancies. Stop at the clay review unless the user also asks for materials, photographic lighting or animation.
+
+1. Sort the references
+
+Inventory the attachments yourself. Accept photos, renders, Promob or SketchUp screenshots, elevations, details and floor plans. The user can send files without naming them or preparing metadata.
+
+Separate overall views, plans, close-ups and finish samples. Check which room, side and revision each one shows. A crop, reflection or change of finish can show the same viewpoint. Keep incompatible proposals separate. Unless the user specifies a main view, choose the one that best shows the layout.
+
+With one overall view, mention once which additional angle would help and why. For example, “A view from the right would help confirm the tall cabinet's depth. I'll work from this photo for now.” Continue without waiting. If the user has already said this is the only photo, just record the uncertainties. If the views already cover the room, start modeling.
+
+2. Match the geometry across views
+
+When possible, identify five to ten landmarks visible in several images. Try corners, countertop joints, door alignments, columns and openings. Record where each appears. Model each cabinet once, even if another object hides it in some views.
+
+Start with dimensions the user confirmed and legible measurements from the correct revision. Check the plan's units, orientation, scale and wall thickness. Lay out the walls, openings, modules and walkways in XY. Check depths and clearances from above. Use elevations and perspective views for heights along Z. Verify the scale against a second independent dimension when available.
+
+An unscaled plan or resized PDF cannot establish an exact measurement on its own. If dimensions are missing, choose a plausible reference length, label it as an estimate and keep the overall scale easy to adjust.
+
+For a structural conflict, ask one short question with concrete alternatives. Continue working on unaffected parts. If the user doesn't reply, state the assumption and keep the disputed part easy to replace. Keep estimates separate from confirmed fabrication dimensions.
+
+3. Match each camera
+
+Name the reference cameras CAM_REF_01, CAM_REF_02 and so on. Preserve the aspect ratio, crop and orientation of each image. Identify ordinary perspective, corrected perspective or orthographic projection. Use vanishing lines and shared landmarks to adjust position, rotation, focal length or orthographic width, and lens shift for each camera.
+
+For plans, use CAM_PLAN_01, CAM_PLAN_02 and so on. Look straight down with an orthographic camera. Adjust the near clip plane so the ceiling and upper cabinets don't hide the area under review.
+
+Block out the walls, openings, floor, ceiling and cabinet volumes. Check every camera before adding details. If the whole room looks off in one view, check its camera and crop. If a cabinet looks too wide from several angles, check its dimensions. Keep calibrated cameras fixed during review. Repeat the comparison whenever you recalibrate one.
+
+4. Model what a different angle will reveal
+
+Count the modules, doors, drawers, shelves, recesses, gaps and repeated parts. Preserve asymmetries and differences in width. Check whether a line marks a joint, a reflection or a shadow.
+
+Use metric units. Name solids by room, module and part. Model panel thicknesses, exposed sides, fillers, toe kicks, recessed pulls, gaps, setbacks, stone edges, sinks, appliances and profiles that affect the silhouette or contact shadows. Keep doors, drawer fronts, frames and glass panes separate. Inspect a complex part up close before repeating it. Give visible props their own names when they help establish scale or composition.
+
+Use the simplest plausible shape for hidden areas and record what you inferred. Avoid projecting photos onto surfaces to fake depth. Keep furniture shapes, parts and positions consistent across cameras. If a door appears open and closed, use the same leaf and pivot for both poses.
+
+5. Review the clay renders
+
+Review the main volumes first, then the details. Open the Embree renders and inspect the model under neutral lighting with a pale matte finish and light contact shadows. For every reference, show the original, the clay render and their overlay at the same crop. Check corners, clearances, reveals, alignments and joints. Correct the largest discrepancies, render the affected views again and check that the other angles still agree. Include a top cutaway for each plan.
+
+Make a four-view board from the same model. Place the 2:1 front view across the top with both ends of the main composition in frame. Arrange the remaining views below it from left to right, each at roughly 4:3.
+
+  CAM_FRONT    Wide, level front view.
+  CAM_LEFT     Move the camera to the left.
+  CAM_RIGHT    Move the camera to the right.
+  CAM_DETAIL   Show the joint that raises the most questions, such as the
+               countertop meeting a display cabinet. Give it a specific caption.
+
+Look for floating parts, overlapping faces, gaps, missing backs and implausible depths. If glass hides a cabinet interior, hide only the panes on the review board. Keep the frames and note the change in the caption. New angles test the model's internal consistency. Use the original references to judge how closely it matches the visible room.
+
+6. Deliver the review
+
+Follow geometry/README.md. Prepare project.json from geometry/example-bob.json and run geometry/review.py. For an existing .blend project, keep the source intact and follow the Blender instructions.
+
+Check the GLB geometry, open the previews and inspect solids.json. If the user needs an editable Blender copy, pass --save-blend and reopen the result to check it. If a dependency is missing, say which checks you couldn't run. Use renders of the actual model as evidence.
+
+Deliver the .pipe script, project.json, the Scout GLB, the four-view board and the reference comparisons. Include a short note on corrections, confirmed dimensions and remaining uncertainties.
