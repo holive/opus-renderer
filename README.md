@@ -1,90 +1,101 @@
 # Opus 3D
 
-## 1 · Geometria com Bob
+O Opus transforma referências de interiores em um modelo editável, uma prancha para conferir a geometria e imagens com materiais e iluminação. **O V2 é o único motor de renderização final do projeto.** Ele usa o Embree para traçar raios na CPU.
 
-[Instruções e exemplo](geometry/README.md) · [Prompt para uma sessão nova](geometry/Opus-Geometria.txt)
+| Etapa | Ferramenta | Resultado |
+| --- | --- | --- |
+| Modelagem | [Bob](geometry/README.md) | O comando `bob eval` avalia o script `.pipe`, verifica os sólidos e gera a geometria do GLB. |
+| Conferência | [Passe em clay com Embree](geometry/clay.cpp) | Vistas neutras com oclusão de contato e realce de arestas para conferir portas, frestas e alinhamentos. |
+| Enquadramento opcional | [Opus Scout](scout/README.md) | Escolha de câmeras no navegador e exportação em JSON. |
+| Imagem final | [Opus Renderer V2](geometry/README.md#imagens-com-o-v2) | PNGs com materiais, sombras suaves, reflexos, refração no vidro e luz rebatida aproximada. |
 
-> Use o módulo de geometria do repositório holive/opus-renderer, na branch de trabalho. Leia geometry/Opus-Geometria.txt e reconstrua o ambiente destes anexos. Entregue o .pipe editável, o GLB e a revisão em clay.
+**Use o Bob exclusivamente para geometria.** O fluxo do Opus não usa `bob render` nem `bob eval --render`. As imagens estáticas de projetos novos dispensam o Blender. O [filme da cozinha](#filme-da-cozinha) tem cena e animação próprias.
 
-O ponto de partida são renders ou fotos de vários ângulos do mesmo ambiente, com planta baixa opcional. Uma vista também é aceita. Cada perspectiva recebe uma câmera de conferência. A prancha de apresentação sempre mostra a frente, os dois lados e um detalhe construtivo.
+## Teste rápido com a cozinha
 
-[![Exemplo da cozinha em clay](geometry/cozinha-bob.jpg)](geometry/README.md)
-
-## 2 · Opus Scout
-
-[Escolha de ângulos pelo navegador](scout/README.md) · [Prévia](scout/preview.jpg)
-
-Abra o ambiente.glb da revisão Bob no Scout Web. Para o fluxo Blender, execute `bash scout/build.sh --kitchen` para gerar a cozinha em um HTML offline. Para outra cena, use `bash scout/build.sh projects/sala/ambiente.blend "Sala"`. O cliente pode devolver as câmeras em JSON. O importador cria uma cena vinculada no Blender para cada enquadramento.
-
-## 3 · Opus Renderer V2
-
-Para renderizar imagens da [cozinha de exemplo](geometry/README.md) com Bob e V2, configure o Bob e execute na raiz do repositório.
+Configure o [Bob e as dependências para Linux x86-64](geometry/README.md#reproduzir-a-cozinha). Execute na raiz do repositório, com pastas de saída novas. Se já gerou a prancha ao seguir o guia de instalação, execute apenas o segundo comando.
 
 ```bash
 python3 geometry/review.py --demo --out projects/demo/bob
 python3 geometry/render_v2.py projects/demo/bob/ambiente.glb --materials geometry/demo/finishes.json --out projects/demo/v2
 ```
 
-[![Vista da cozinha Bob com materiais e iluminação do V2](docs/bob-daylight.jpg)](docs/bob-daylight.jpg)
+O primeiro comando gera o modelo e a prancha em `projects/demo/bob/prancha.png`. O segundo usa as quatro câmeras do GLB e salva os PNGs e o `manifest.json` em `projects/demo/v2/`.
 
-O V2 usa Embree para traçar os raios. Por padrão, a imagem recebe luz direcional, sombras suaves, reflexos e uma aproximação de luz rebatida. Para reproduzir a [iluminação de estúdio anterior](docs/bob-v2.jpg), acrescente `--quality studio`. Para ajustar a câmera vendo o resultado com materiais, abra o [Scout local](scout/README.md#local-v2-preview).
+| Conferência em clay com Embree | Imagem final com V2 |
+| --- | --- |
+| [![Prancha com quatro vistas da cozinha](geometry/cozinha-bob.jpg)](geometry/cozinha-bob.jpg) | [![Vista lateral da cozinha com luz do dia](docs/bob-daylight.jpg)](docs/bob-daylight.jpg) |
 
-Para outro ambiente, use o GLB da revisão e retire a paleta da cozinha. O V2 usa as câmeras do GLB ou as selecionadas com `--scout Opus-Cameras.json`. Veja [enquadramentos e acabamentos](geometry/README.md#imagens-com-o-v2). O fluxo de imagens estáticas funciona sem Blender e mantém o cache do filme intacto.
+## Novo ambiente
 
-## V2 · Kitchen 02
+Comece com fotos ou renders do mesmo ambiente e, se houver, a planta baixa. Uma única vista também serve. Registre as medidas e partes ocultas que precisaram ser estimadas.
 
-Vertical Story   •   1080 × 1920   •   24 fps   •   15 seconds
+[Guia de modelagem](geometry/README.md#novo-ambiente) · [Instruções para uma sessão nova](geometry/Opus-Geometria.txt)
 
-The Blender project contains the geometry, camera and animation. The finished
-film uses a separate C++17 CPU renderer. Blender's Render Animation command
-uses its internal renderer and will give different materials and lighting.
+> Leia geometry/Opus-Geometria.txt no repositório holive/opus-renderer e reconstrua o ambiente dos anexos. Use Bob para a geometria e Embree para a revisão em clay. Entregue o .pipe editável, o projeto.json, o GLB, a prancha e as comparações com as referências.
 
-<img src="docs/kitchen.png" width="320" alt="Completed kitchen with illuminated oak cabinetry, glass doors and sage backsplash">
+A prancha mostra frente, dois lados e um detalhe construtivo. Depois de aprovar a geometria, renderize o `ambiente.glb` da revisão. Por exemplo, para a segunda revisão de uma sala, execute
 
-### Render the V2 film
-Use a Linux x86-64 machine with g++, OpenMP, Embree 4 (libembree4.so.4),
-FFmpeg with libx264 and AAC, and Python 3 with Pillow. Allow about 3 GB
-of working disk space. From the repository root run
+```bash
+python3 geometry/render_v2.py projects/sala/r02/ambiente.glb --out projects/sala/v2
+```
 
-    bash start.sh v2
-    python3 encode.py
+- Sem `--materials`, o V2 usa os materiais do GLB. Para personalizá-los, crie uma [paleta do ambiente](geometry/README.md#acabamentos). A paleta da demonstração depende dos nomes das peças daquela cozinha.
+- O modo padrão `realistic` simula luz do dia. Ajuste a direção com `--daylight X Y Z` ou use `--quality studio` para reproduzir a [iluminação de estúdio](docs/bob-v2.jpg).
+- Para testar uma câmera rapidamente, acrescente `--shot 2 --size 640 --samples 4`. Para usar as câmeras escolhidas no Scout, acrescente `--scout Opus-Cameras.json` e use o mesmo GLB que gerou esse JSON.
 
-The first command builds the renderer and shutter pass and creates PPMs.
-The second writes Opus-Kitchen-V2.mp4 and the matching Opus-Kitchen-V2.png
-before the closing push-in. The WAV and binary scene are included. No
-photographs or network assets are needed to render the film.
+## Escolha de câmeras no Scout
 
-### Edit the V2 scene
-scene.py generates the scene, animation and renderer cache. To change the
-project, edit that script and run the following before rebuilding the film
+O [Scout Web](scout/README.md#public-viewer) abre um GLB localmente e permite exportar os enquadramentos. Para ver os materiais enquanto ajusta a câmera, use o [Scout local com V2](scout/README.md#local-v2-preview). Depois do teste rápido, execute
 
-    blender -b -P scene.py
+```bash
+(cd scout && npm ci && node web/pack.mjs)
+python3 geometry/preview_v2.py projects/demo/bob/ambiente.glb --materials geometry/demo/finishes.json
+```
 
-Tested with Blender 4.3.2. This overwrites both Opus-Kitchen.blend and k.bin.
-Keep a copy of any hand edits. Edits made directly in the Blender UI do not
-automatically update the custom renderer cache. The optional score.py uses
-NumPy and SciPy to rebuild Score.wav.
+Abra o endereço impresso no terminal no mesmo computador. Ao mover a câmera, você vê o modelo em clay no navegador. Quando a câmera para, o V2 mostra uma prévia de 440 px e depois uma imagem de 1280 px no lado maior. Use Ctrl+C para encerrar.
 
-### V2 rendering notes
-Material responses, daylight and warm light falloff are tuned to this room.
-The shader combines Embree ray intersections, contact shadows and secondary
-rays with approximate window and strip-light reflections. Some light shapes
-and surface masks use this kitchen's coordinates. Adjust those in render.cpp
-if you move the cabinetry or windows.
+Para projetos existentes em Blender, o Scout também gera um [HTML autônomo](scout/README.md#build-another-environment) e [importa as câmeras em uma cópia do projeto](scout/README.md#bring-shots-into-blender).
 
-The direct cut ends the assembly with the display doors closed. Blender
-frames 1–192 map to render indices 000–191. The shutter pass uses the motion
-of the camera and individual groups. After the assembly settles, a 2160 ×
-3840 render from the same camera resolves the fine edges. The edit holds
-that image, then eases into a 4.4% crop for the finish. The reference image
-was used only to judge the result.
+## Desempenho e testes
 
-### Check a single V2 frame
+O Opus reutiliza os executáveis de clay e V2. O V2 prepara a geometria uma vez por lote de câmeras ou sessão local do Scout. Veja como [medir o desempenho](geometry/README.md#desempenho) e [executar os testes de regressão](geometry/README.md#compatibilidade-e-testes).
 
-    mkdir -p frames
-    bash compile
-    OMP_NUM_THREADS=9 ./render 1080 14 191
+## Filme da cozinha
 
-This produces frames/191.ppm with 14 ambient visibility rays per eligible
-pixel. For other frame numbers, use the zero-based index. The shutter pass
-is configured for 1080 × 1920.
+**Kitchen 02** · Vertical · 1080 × 1920 · 24 fps · 15 segundos
+
+<img src="docs/kitchen.png" width="320" alt="Cozinha montada com armários iluminados, portas de vidro e revestimento verde">
+
+O filme usa a animação da cozinha original e o cache `k.bin` da raiz. Os projetos estáticos em `projects/` ficam separados. O arquivo Blender contém a geometria, as câmeras e a animação. Para reproduzir a iluminação e os materiais do filme, use o V2 pelos comandos abaixo.
+
+### Gerar o filme
+
+Use Linux x86-64, g++, OpenMP, Embree 4 (`libembree4.so.4`), FFmpeg com libx264 e AAC, Python 3 e Pillow. Reserve cerca de 3 GB de espaço de trabalho. O repositório já inclui a cena binária e a trilha sonora.
+
+```bash
+bash start.sh v2
+python3 encode.py
+```
+
+O primeiro comando compila o V2 e gera os quadros PPM com o passe de obturador. O segundo produz `Opus-Kitchen-V2.mp4` e `Opus-Kitchen-V2.png`. A imagem corresponde ao momento anterior à aproximação final da câmera.
+
+### Conferir um quadro
+
+```bash
+mkdir -p frames
+bash compile
+OMP_NUM_THREADS=9 ./render 1080 14 191
+```
+
+O resultado é `frames/191.ppm`, com 14 raios de oclusão por pixel elegível. Os quadros 1 a 192 do Blender correspondem aos índices 000 a 191 do V2. O passe de obturador usa o movimento da câmera e dos grupos em 1080 × 1920. Após a montagem, o V2 gera uma imagem de 2160 × 3840 para preservar os detalhes na aproximação final de 4,4%.
+
+### Editar a cena do filme
+
+**O comando abaixo sobrescreve `Opus-Kitchen.blend` e `k.bin`.** Guarde uma cópia de alterações manuais. Edições feitas na interface do Blender não atualizam automaticamente o cache do V2. Para alterar a cena, edite `scene.py` e regenere os arquivos com Blender 4.3.2.
+
+```bash
+blender -b -P scene.py
+```
+
+Algumas luzes, reflexos e máscaras do filme usam coordenadas específicas desta cozinha. Se mover os armários ou as janelas, reveja esses cálculos em `render.cpp`. Para recriar a trilha `Score.wav`, use `score.py` com NumPy e SciPy.
