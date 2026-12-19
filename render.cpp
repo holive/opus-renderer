@@ -472,9 +472,72 @@ float film(float x){
  float y=(x*(1.71f*x+.119f))/(x*(1.56f*x+.799f)+.224f);
  return sat(powf(y,.4545f));
 }
+#ifdef OPUS_BOB
+static bool adaptive=true;
+
+// Refine silhouettes and penumbrae. Read the pilot image without writing
+// to it until every worker has finished comparing adjacent estimates.
+static void refineLight(const vector<Pixel>& buf,vector<V>& light,vector<V>& scratch,int pilot){
+ long refined=0,eligible=0;
+ #pragma omp parallel for schedule(dynamic,4) reduction(+:refined,eligible)
+ for(int i=0;i<W*H;i++){
+  scratch[i]=light[i];
+  const Pixel& p=buf[i];
+  if(p.id<0)continue;
+  int k=mats[p.id].tex;
+  if(k==6||k==7||k==8||k==10||k==11)continue;
+  eligible++;
+  bool vary=false;
+  for(int j:{i-W,i+W,i-1,i+1}){
+   if(j<0||j>=W*H)continue;
+   if(buf[j].id!=p.id||buf[j].n.dot(p.n)<.97f||(light[i]-light[j]).len2()>.14f){
+    vary=true;break;
+   }
+  }
+  if(!vary)continue;
+  int x=i%W,y=i/W;
+  Ray r=primary(x+.5f,y+.5f);
+  V extra=daylightIrradiance(r.o+r.d*p.z,p.n,i+972173u,ns-pilot);
+  scratch[i]=mix(light[i],extra,float(ns-pilot)/ns);
+  refined++;
+ }
+ light.swap(scratch);
+ fprintf(stderr,"refined %ld/%ld light samples %d..%d\n",refined,eligible,pilot,ns);
+}
+
+// Filter red, green, blue and weight together using the compiler's SIMD
+// vector type. Reject dissimilar normals and depth discontinuities.
+static void filterLight(const vector<Pixel>& buf,vector<V>& light,vector<V>& scratch){
+ using RGBW=float __attribute__((vector_size(16)));
+ for(int pass=0;pass<4;pass++){
+  int stride=(pass&1)?W:1,rad=pass<2?3:5;
+  #pragma omp parallel for
+  for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+   int i=y*W+x,coord=stride==1?x:y,len=stride==1?W:H;
+   const Pixel& p=buf[i];
+   RGBW acc={};
+   for(int s=max(-rad,-coord);s<=min(rad,len-coord-1);s++){
+    int k=i+stride*s;
+    const Pixel& q=buf[k];
+    float diff=abs(q.z-p.z)/(.006f+p.z*.0049f);
+    float weight=sat((q.n.dot(p.n)-.72f)*3.572f)/(1+.12f*s*s+diff*diff);
+    V c=light[k];
+    acc+=RGBW{c.x,c.y,c.z,1.f}*weight;
+   }
+   scratch[i]=acc[3]>.001f ? V{acc[0],acc[1],acc[2]}/acc[3] : light[i];
+  }
+  light.swap(scratch);
+ }
+}
+#endif
+
 void frame(int f,const char* path){
- double start=omp_get_wtime();build(f);
-#ifndef OPUS_BOB
+ double start=omp_get_wtime();
+#ifdef OPUS_BOB
+ int pilot=adaptive&&ns>=8 ? (ns+1)/2 : ns;
+ vector<V> irradiance(realistic?W*H:0,one);
+#else
+ build(f);
  auto shot=cam[f];
  eye=shot.pos;F=(shot.aim-eye).unit();X=F.cross(up).unit();Y=X.cross(F).unit();F=F*(H*shot.lens/36);
 #endif
@@ -490,9 +553,21 @@ void frame(int f,const char* path){
   Pixel &p=buf[i];p.z=r.f;p.a=1;p.id=-1;
   if(r.geom!=~0u){
    p.id=ids[r.prim];p.n=normal(r);int k=mats[p.id].tex;
-   if(k!=11&&k!=6&&k!=7&&k!=10&&k!=8)p.a=ambient(r.o+r.d*r.f,p.n,i+19727u);
+   if(k!=11&&k!=6&&k!=7&&k!=10&&k!=8){
+#ifdef OPUS_BOB
+    if(realistic)irradiance[i]=daylightIrradiance(r.o+r.d*r.f,p.n,i+19727u,pilot);
+    else
+#endif
+    p.a=ambient(r.o+r.d*r.f,p.n,i+19727u);
+   }
   }
  }
+#ifdef OPUS_BOB
+ if(realistic){
+  if(pilot<ns)refineLight(buf,irradiance,col,pilot);
+  filterLight(buf,irradiance,col);
+ }else
+#endif
  for(int j=0;j<4;j++){
   int stride=(j&1)?W:1,rad=j<2?3:5;
   #pragma omp parallel for
@@ -523,7 +598,11 @@ void frame(int f,const char* path){
 #endif
    float a=p.a;
    if(r.geom!=~0u&&ids[r.prim]!=p.id)a=.68f;
+#ifdef OPUS_BOB
+   c=c+shade(r,a,realistic ? irradiance[i] : one);
+#else
    c=c+shade(r,a);
+#endif
   }
   col[i]=c/float(samples);
  }
@@ -556,25 +635,41 @@ void frame(int f,const char* path){
   float grain=(randf(i+f*size)-.5f)*1.9f;
   for(int j=0;j<3;j++)out[3*i+j]=(unsigned char)clamp(film((&c.x)[j])*251+4.5f+grain,.0f,255.f);
  }
- FILE* fp=fopen(path,"wb");fprintf(fp,"P6\n%d %d\n255\n",W,H);fwrite(out.data(),1,out.size(),fp);fclose(fp);
- rtcReleaseScene(scene);fprintf(stderr,"%d  %.2fs\n",f,omp_get_wtime()-start);
+ FILE* fp=path?fopen(path,"wb"):stdout;
+ if(!fp || fprintf(fp,"P6\n%d %d\n255\n",W,H)<0 || fwrite(out.data(),1,out.size(),fp)!=out.size())exit(6);
+ if(path?fclose(fp):fflush(fp))exit(6);
+#ifndef OPUS_BOB
+ rtcReleaseScene(scene);
+#endif
+ fprintf(stderr,"%d  %.2fs\n",f,omp_get_wtime()-start);
 }
 #ifdef OPUS_BOB
-// Run exclusively in the adapter's temporary directory with its private k.bin.
+extern "C" void rtcReleaseDevice(P);
+// The static mesh and its Embree acceleration structure survive every camera.
+// The local Scout process supplies a sample budget after each view.
 int main(int argc,char** argv){
- if(argc!=2) return 2;
- ns=atoi(argv[1]);
- if(ns<1||ns>128) return 2;
+ bool serve=argc>1&&string(argv[1])=="--serve";
+ if(argc!=(serve?5:7))return 2;
+ realistic=serve||string(argv[2])=="realistic";
+ if(!serve){ns=atoi(argv[1]);adaptive=atoi(argv[6])!=0;}
+ int offset=serve?2:3;
+ daylightX=atof(argv[offset]);daylightY=atof(argv[offset+1]);daylightZ=atof(argv[offset+2]);
  load();device=rtcNewDevice("threads=8");
- if(!device) return 3;
+ if(!device)return 3;
  static_assert(sizeof(BobView)==76);
  int index=0;
+ build(0);
+ fprintf(stderr,"static scene ready\n");
  while(fread(&view,sizeof view,1,stdin)==1){
+  if(serve&&fread(&ns,sizeof ns,1,stdin)!=1)return 2;
+  if(ns<1||ns>128)return 2;
   W=view.width;H=view.height;
-  if(W<1||W>4096||H<1||H>4096) return 4;
+  if(W<1||W>4096||H<1||H>4096)return 4;
   auto name=to_string(++index)+".ppm";
-  frame(0,name.c_str());
+  frame(0,serve?nullptr:name.c_str());
  }
+ rtcReleaseScene(scene);
+ rtcReleaseDevice(device);
  return index ? 0 : 5;
 }
 #else

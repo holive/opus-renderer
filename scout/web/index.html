@@ -52,6 +52,7 @@
  <button id="undo" title="Desfazer movimento (Ctrl Z)" aria-label="Desfazer">@icon(Undo2)</button>
  <button id="home" title="Voltar ao ângulo inicial (R)" aria-label="Início">@icon(RotateCcw)</button>
  <i></i>
+ <button id="v2" aria-pressed="false" aria-label="Render V2" hidden>V2</button>
  <button id="grid" aria-label="Guias" title="Guias de composição (G)">@icon(Grid3X3)</button>
  <button id="png" title="Baixar imagem sem guias" aria-label="Baixar imagem">@icon(ImageDown)</button>
  <button id="full" title="Tela cheia (F)" aria-label="Tela cheia">@icon(Maximize)</button>
@@ -62,6 +63,7 @@
  <div id="guides"></div><div id="corners"><i></i><i></i><i></i><i></i></div>
  <div id="focus"></div>
  </div>
+ <span id="v2Status" role="status" hidden></span>
  <div id="loading">Abrindo a cena 3D…</div>
  <div id="pad" hidden><button data-move="a">←</button><button data-move="w">↑</button><button data-move="s">↓</button><button data-move="d">→</button></div>
  </div>
@@ -92,6 +94,7 @@
 <dialog id="modal"><form id="form">
  <div class="row"><h2 id="caption"></h2><button type="button" aria-label="Fechar" id="close">@icon(X)</button></div>
  <div id="helpText" hidden>
+ <p id="v2Help" hidden><strong>V2</strong> · Movimente a câmera em clay e pare para ver a prévia com materiais. Depois do refinamento, baixe a imagem no botão de download do visor. O render inclui todos os vidros. Desative V2 para editar a visualização em clay.</p>
  <p><strong>Orbitar</strong> · Arraste para girar. Clique duas vezes numa superfície para definir o centro de giro. Use a roda ou a pinça para se aproximar.</p>
  <p><strong>Caminhar</strong> · Arraste para olhar. Use W A S D ou as setas para se deslocar e Q / E para descer e subir. Com verticais retas, o gesto vertical desloca a lente.</p>
  <p><strong>Mover</strong> · Arraste com o botão direito ou com dois dedos. A altura é medida a partir de Z = 0. O corte frontal permite atravessar paredes.</p>

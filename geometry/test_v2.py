@@ -73,6 +73,7 @@ ceiling = box(4,4,0.1,at=(0,0,2.7))
             self.assertFalse(list(out.glob('*.png')))
             return
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stderr.count('static scene ready'), 1)
         manifest = json.loads((out / 'manifest.json').read_text())
         self.assertEqual(manifest['sceneId'], self.scene_id)
         self.assertEqual(manifest['parts'], 9)  # Six cabinet parts, two marks and a ceiling.
@@ -173,6 +174,19 @@ ceiling = box(4,4,0.1,at=(0,0,2.7))
         self.run_cli(self.base / 'unmatched', '--materials', palette, reject=True)
         cameras = write_json(self.base / 'wrong-units.json', dict(self.scout, units='mm'))
         self.run_cli(self.base / 'units', '--scout', cameras, reject=True)
+
+    def test_adaptive_sampling_and_stable_batch(self):
+        draft, full = self.base/'adaptive', self.base/'uniform'
+        args = ['--samples', '16']
+        self.run_cli(draft, *args)
+        self.run_cli(full, *args, '--uniform', '--shot', '3')
+        a, b = (pixels(path/'003.png') for path in (draft, full))
+        self.assertGreater(np.abs(a-b).mean(), 0)
+        self.assertLess(np.abs(a-b).mean(), 4)
+        solo = self.base/'solo'
+        self.run_cli(solo, *args, '--shot', '3')
+        np.testing.assert_array_equal(a, pixels(solo/'003.png'))
+        self.run_cli(self.base/'dark', '--daylight','0','0','0', reject=True)
 
     def test_preserves_existing_folder(self):
         out = self.base / 'existing'

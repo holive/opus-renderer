@@ -10,6 +10,21 @@ Choose camera angles in a lightweight browser copy of a Blender scene. The viewe
 
 To build from the repository root, run `cd scout && npm ci && node web/pack.mjs`. Only `scout/dist/public/index.html` belongs on the public site. Never publish the parent dist directory, embedded viewer, GLB, source project, thumbnails or camera files. To exercise the loader and confirm the camera hash after a kitchen build, run `node web/test.mjs dist/scene.glb dist/scene.json` from scout/. Export in meters with +Y up and no mesh compression. Use a self-contained GLB 2.0 up to 100 MB. The public viewer strips material images and ignores animation.
 
+## Local V2 preview
+
+With a [Bob review](../geometry/README.md) on a Linux workstation, build Scout Web once and start a private preview session from the repository root.
+
+```bash
+(cd scout && npm ci && node web/pack.mjs)
+python3 geometry/preview_v2.py projects/demo/bob/ambiente.glb --materials geometry/demo/finishes.json
+```
+
+Open the printed loopback URL on that computer. Keep the session URL private. The page opens the specified GLB automatically. During navigation you see clay. Once the camera settles, V2 sends a 440 px draft and then a 1280 px PNG. The button **V2** switches between clay and materials. The download button saves the refined image. Export the JSON for a higher resolution render. Glass visibility is editable in clay only.
+
+The session keeps one Embree scene in memory. Press Ctrl+C to stop it. Restart after changing the GLB, palette or `--daylight X Y Z`. Omit the demo palette for other rooms. The public page keeps its offline policy and has no local V2 connection.
+
+With Python Playwright and a Chromium executable, verify the controls, portrait output, public isolation and late responses using `CHROMIUM=/usr/bin/chromium python3 scout/test_preview.py projects/demo/bob/ambiente.glb`.
+
 ## Render Bob shots in V2
 
 Open the exact `ambiente.glb` from the Bob review and export the camera JSON. The viewer source here reads Bob perspective shifts and near clipping. Use the embedded cameras directly in V2 for orthographic plans or camera roll.

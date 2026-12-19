@@ -13,7 +13,8 @@ import tempfile
 import numpy as np
 from PIL import Image
 
-from bob_review import ROOT, camera, parse_glb, triangles
+from bob_review import camera, parse_glb, triangles
+from native_build import build_native
 
 FINISH = dict(plain=0, wall=1, wood=2, wood_horizontal=3, stone=4, tile=5,
               reeded=6, glass=7, light=8, metal=9, sky=10, floor=12)
@@ -130,6 +131,10 @@ def embedded(doc):
 
 def scout(path, scene_id):
     data = json.loads(path.read_text(encoding='utf8'))
+    return scout_views(data, scene_id)
+
+
+def scout_views(data, scene_id):
     if data['sceneId'] != scene_id:
         raise ValueError('Scout sceneId does not match this GLB')
     required = dict(format='opus-scout/1', frame=None, metersPerUnit=1,
@@ -161,7 +166,20 @@ def scout(path, scene_id):
         yield name, ratio, camera(params)
 
 
+def dimensions(size, ratio):
+    bounded(ratio, .05, 20)
+    return math.floor(size*min(1, ratio) + .5), math.floor(size/max(1, ratio) + .5)
+
+
+def validate_daylight(daylight):
+    if (len(daylight) != 3 or not all(math.isfinite(x) and abs(x) <= 1e4 for x in daylight)
+            or math.hypot(*daylight) < .0001):
+        raise ValueError('Daylight requires a finite, nonzero direction')
+    return daylight
+
+
 def render(args):
+    validate_daylight(args.daylight)
     out = args.out.resolve()
     if out.exists() and (not out.is_dir() or any(out.iterdir())):
         raise ValueError('Choose a new or empty output directory')
@@ -177,9 +195,7 @@ def render(args):
             continue
         if not np.isfinite(params).all() or max(map(abs,params)) > 1e6:
             raise ValueError('Camera outside supported range')
-        bounded(ratio, .05, 20)
-        w = math.floor(args.size*min(1, ratio) + .5)
-        h = math.floor(args.size/max(1, ratio) + .5)
+        w, h = dimensions(args.size, ratio)
         stream.extend(struct.pack('<16f3i', *params, w,h,ortho))
         shots.append(dict(index=i, name=name, file=f'{i:03d}.png', width=w, height=h))
     if not shots:
@@ -188,9 +204,9 @@ def render(args):
     with tempfile.TemporaryDirectory(dir=out.parent) as folder:
         work = Path(folder)
         count = write_cache(work, doc, binary, args.materials)
-        subprocess.run(['g++','-std=c++17','-O3','-fopenmp','-DOPUS_BOB',
-                        ROOT.parent/'render.cpp','-l:libembree4.so.4','-o',work/'render'],check=True)
-        subprocess.run([work/'render',str(args.samples)], input=stream, cwd=work, check=True)
+        exe = build_native('render', work)
+        subprocess.run([exe, str(args.samples), args.quality, *map(str, args.daylight),
+                        str(int(not args.uniform))], input=stream, cwd=work, check=True)
         staged = work/'result'
         staged.mkdir()
         for index, shot in enumerate(shots, 1):
@@ -198,7 +214,9 @@ def render(args):
                 if image.size != (shot['width'],shot['height']):
                     raise ValueError('Unexpected frame dimensions')
                 image.save(staged/shot['file'])
-        manifest = dict(sceneId=scene_id, parts=len(doc['meshes']), triangles=count, shots=shots)
+        manifest = dict(sceneId=scene_id, parts=len(doc['meshes']), triangles=count, shots=shots,
+                        quality=args.quality, samples=args.samples, daylight=args.daylight,
+                        adaptive=args.quality=='realistic' and not args.uniform and args.samples>=8)
         (staged/'manifest.json').write_text(json.dumps(manifest, indent=2, ensure_ascii=False)+'\n')
         staged.rename(out)
     print(out/'manifest.json')
@@ -212,7 +230,11 @@ def main():
     parser.add_argument('--materials',type=Path)
     parser.add_argument('--shot',type=int,help='One-based shot index, default all')
     parser.add_argument('--size',type=int,default=1920,help='Long edge in pixels, 64–4096')
-    parser.add_argument('--samples',type=int,default=14,help='Ambient rays, 1–128')
+    parser.add_argument('--samples',type=int,default=14,help='Maximum hemisphere samples, 1–128')
+    parser.add_argument('--quality', choices=['studio','realistic'], default='realistic')
+    parser.add_argument('--daylight', type=float, nargs=3, default=[.72,-.49,.24],
+                        metavar=('X','Y','Z'), help='Direction toward daylight in world coordinates')
+    parser.add_argument('--uniform', action='store_true', help='Disable adaptive irradiance sampling')
     args=parser.parse_args()
     try:
         bounded(args.size,64,4096)

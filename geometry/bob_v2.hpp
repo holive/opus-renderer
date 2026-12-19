@@ -61,3 +61,182 @@ static V shade(Ray r, float ao, int depth=0) {
     if (k==9) reflection=reflection*color;
     return mix(color*light*(.12f+.88f*ao),reflection*(.46f+.54f*ao),spec);
 }
+
+// Daylight mode. Directions point from the shaded point towards the source.
+static bool realistic=false;
+static float daylightX=.72f, daylightY=-.49f, daylightZ=.24f;
+
+static V sunDirection() {
+    return V{daylightX,daylightY,daylightZ}.unit();
+}
+static V sky(V d) {
+    return mix(V{.44f,.38f,.32f},V{1.16f,1.38f,1.64f},sm(.6f+.68f*d.z));
+}
+
+// A glass pane has two interfaces. Continue tracing up to four panes and
+// attenuate each surface, rather than treating windows as opaque occluders.
+static V visibility(V p,V d,float limit=500.f) {
+    V weight=one;
+    for(int i=0;i<8 && limit>.0002f;i++){
+        Ray r=cast(p,d,limit);
+        if(r.geom==~0u)return weight;
+        M m=mats[ids[r.prim]];
+        if(m.tex==10||m.tex==8)return weight;
+        if(m.tex!=6&&m.tex!=7)return {};
+        weight=weight*mix(one,m.col,.42f)*.96f;
+        p=p+d*(r.f+.0002f);
+        limit-=r.f+.0002f;
+    }
+    return limit<=.0002f ? weight : V{};
+}
+
+// Estimate nearby linear luminaires from the actual emissive parts. A short
+// segment at the closest point approximates a long strip's apparent area.
+struct Luminaire {V lo,hi,color;float area;};
+static V localLights(V p,V n) {
+    static const vector<Luminaire> lamps=[](){
+        vector<Luminaire> v;
+        for(const auto& part:parts) {
+            M m=mats[part.mat];
+            if(m.tex!=8||part.v.empty())continue;
+            V a=part.v[0],b=a;
+            for(V q:part.v){
+                a={min(a.x,q.x),min(a.y,q.y),min(a.z,q.z)};
+                b={max(b.x,q.x),max(b.y,q.y),max(b.z,q.z)};
+            }
+            V e=b-a;
+            float area=max({e.x*e.y,e.x*e.z,e.y*e.z});
+            if(area>.0001f)v.push_back({a,b,m.col,area});
+        }
+        sort(v.begin(),v.end(),[](const auto& a,const auto& b){return a.area>b.area;});
+        if(v.size()>32)v.resize(32);
+        return v;
+    }();
+    V sum={};
+    for(const auto& l:lamps){
+        V a=l.lo,b=l.hi;
+        V delta=V{clamp(p.x,a.x,b.x),clamp(p.y,a.y,b.y),clamp(p.z,a.z,b.z)}-p;
+        float r2=delta.len2();
+        if(r2>4.f||n.dot(delta)<.0001f)continue;
+        float r=sqrtf(r2);
+        V d=delta/r;
+        V e=b-a;
+        float area=l.area*min(1.f,(2*r+.025f)/max({e.x,e.y,e.z}));
+        float gain=min(2.8f,4.f*area/(r2+.004f))*sat(n.dot(d))*sm(2.f-r);
+        if(gain>.004f)sum=sum+l.color*visibility(p,d,r)*gain;
+    }
+    return sum;
+}
+
+static V daylightIrradiance(V p,V n,U seed,int count){
+    // Cosine-weighted hemisphere samples estimate occlusion and a single
+    // diffuse bounce. Use an independent disk for the extended daylight key.
+    V sun=sunDirection();
+    V t=n.cross(abs(n.z)>.9f?V{1,0,0}:up).unit(),b=n.cross(t);
+    V u=sun.cross(abs(sun.z)>.9f?V{1,0,0}:up).unit(),v=sun.cross(u);
+    p=p+n*.00035f;
+    V diffuse={},direct={};
+    float occ=0;
+    float phase=6.2831853f*randf(seed);
+    float x=cosf(phase),y=sinf(phase),offset=randf(seed+83);
+    int shadows=max(1,count/3);
+    for(int j=0;j<count;j++){
+        float h=(j+offset)/count;
+        V d=(t*x+b*y)*sqrtf(h)+n*sqrtf(1-h);
+        Ray r=cast(p,d,20);
+        if(r.geom==~0u)diffuse=diffuse+sky(d);
+        else {
+            M m=mats[ids[r.prim]];
+            if(m.tex==10)diffuse=diffuse+cool*1.75f;
+            else if(m.tex==6||m.tex==7)diffuse=diffuse+sky(d)*m.col;
+            else if(m.tex==8)diffuse=diffuse+m.col*1.8f;
+            else {
+                V hitN=normal(r);
+                float incident=.24f+.54f*sat(hitN.dot(sun))+.12f*hitN.z;
+                float proximity=1.f/(1.f+2.55f*r.f);
+                occ+=proximity;
+                V bounce=m.col*incident;
+                diffuse=diffuse+mix(V{.40f,.39f,.375f},bounce,.52f+.48f*proximity)
+                                *(1.f-.44f*proximity);
+            }
+        }
+        if(j<shadows){
+            V key=(sun+(u*x+v*y)*(.135f*sqrtf((j+offset)/shadows))).unit();
+            float cosine=n.dot(key);
+            if(cosine>0)direct=direct+visibility(p,key)*cosine;
+        }
+        float ox=x;x=-.737369f*x-.67549f*y;y=.67549f*ox-.737369f*y;
+    }
+    V fill=V{1,.976f,.945f}*(.13f+.048f*n.z+.24f*sat(sun.dot(n)));
+    float ambient=sq(1-.95f*occ/count);
+    return (fill+diffuse*(.89f/count))*ambient
+         + direct*V{1,.96f,.91f}*(1.69f/shadows)
+         + localLights(p,n)*V{1.21f,1.04f,.91f}*(.65f+.35f*ambient);
+}
+
+static V daylightShade(Ray r,V irradiance,int depth=0){
+    if(r.geom==~0u)return sky(r.d);
+    const M m=mats[ids[r.prim]];
+    int k=int(m.tex);
+    if(k==10)return cool*3.1f;
+    if(k==8)return m.col*6.2f;
+    V p=r.o+r.d*r.f,n=normal(r);
+    bool glass=k==6||k==7;
+    if(k==6){
+        V tangent=n.cross(up).unit();
+        n=(n+tangent*(.055f*sinf(p.dot(tangent)*490.f))).unit();
+    }
+    float facing=sat(-r.d.dot(n));
+    V bounce=r.d+n*(2*facing);
+    float grazing=sq(sq(1-facing))*(1-facing);
+    V reflection=sky(bounce);
+    if(depth==0&&(glass||m.spec>.075f||k==9)){
+        Ray mirror=cast(p+n*.0003f,bounce,500);
+        reflection=daylightShade(mirror,{},1);
+    }
+    if(glass){
+        // Air/glass refraction using the unflipped mesh normal and IOR 1.5.
+        bool entering=r.d.dot(r.ng)<0;
+        float eta=entering ? 1.f/1.5f : 1.5f;
+        float discriminant=1.f-eta*eta*(1.f-facing*facing);
+        float F=.04f+.96f*grazing;
+        V d=discriminant<0 ? bounce : (r.d*eta+n*(eta*facing-sqrtf(discriminant))).unit();
+        V transmitted=depth<8 ? daylightShade(cast(p+d*.00025f,d,500),{},depth+1) : sky(d);
+        if(discriminant<0)return transmitted;
+        return mix(transmitted*mix(one,m.col,.61f),reflection,F);
+    }
+    if(depth>0){
+        irradiance=V{.48f,.445f,.405f}+sky(n)*(.18f+.42f*sat(n.dot(sunDirection())));
+        if(depth>1)irradiance=irradiance+localLights(p+n*.00035f,n);
+    }
+    V color=basecolor(m,p,n);
+    float rough=clamp(.67f-1.5f*m.spec,.18f,.78f);
+    if(k==4)rough=.23f;
+    if(k==9)rough=m.spec>.65f?.13f:.32f;
+    V f0=k==9 ? color*(.5f+.5f*m.spec) : one*m.spec;
+    V F=mix(f0,one,grazing*(1-rough)*sat(m.spec*12));
+    V reflected=mix(reflection,irradiance,rough*rough);
+    if(k==4||k==5)reflected=reflected*(k==4?.62f:.75f);
+    V diffuse=k==9 ? V{} : color*irradiance*(one-F);
+    V result=diffuse+reflected*F*sat(.17f+.96f*irradiance.y);
+    // GGX normal distribution, Schlick Fresnel and Smith masking.
+    V lightDir=sunDirection();
+    float nl=sat(n.dot(lightDir));
+    if(depth==0&&nl>0&&facing>0&&m.spec>0){
+        V h=(lightDir-r.d).unit();
+        float nh=sat(n.dot(h)),vh=sat(-r.d.dot(h));
+        float a2=sq(sq(rough));
+        float D=a2/sq(nh*nh*(a2-1)+1);
+        float g=sq(rough+1)/8;
+        float spec=D*nl/(4*(nl*(1-g)+g)*(facing*(1-g)+g));
+        if(spec>.035f){
+            V fresnel=mix(f0,one,sq(sq(1-vh))*(1-vh));
+            result=result+fresnel*visibility(p+n*.00035f,lightDir)*min(5.f,spec);
+        }
+    }
+    return result;
+}
+
+static V shade(Ray r,float ao,V irradiance){
+    return realistic ? daylightShade(r,irradiance*ao) : shade(r,ao);
+}

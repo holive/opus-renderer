@@ -10,6 +10,8 @@ import subprocess
 import numpy as np
 from PIL import Image
 
+from native_build import build_native
+
 ROOT = Path(__file__).resolve().parent
 BOARD = [('frente', 2004, 1002), ('esquerda', 1000, 752),
          ('direita', 1000, 752), ('detalhe', 1000, 752)]
@@ -214,8 +216,7 @@ def build(job, work):
     scout_scene(doc, binary, panes, views, work / 'ambiente.glb')
     (work / 'solidos.json').write_text(json.dumps(parts, ensure_ascii=False))
     (work / 'cameras.json').write_text(json.dumps(job['cameras'], indent=2))
-    subprocess.run(['g++', '-std=c++17', '-O3', '-fopenmp', ROOT / 'clay.cpp',
-                    '-l:libembree4.so.4', '-o', work / 'clay'], check=True)
+    build_native('clay', work)
     split = len(views) - len(BOARD)
     render(work, list(meshes.values()), views[:split])
     render(work, [m for k, m in meshes.items() if k not in panes], views[split:])

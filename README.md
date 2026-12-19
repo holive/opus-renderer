@@ -25,7 +25,9 @@ python3 geometry/review.py --demo --out projects/demo/bob
 python3 geometry/render_v2.py projects/demo/bob/ambiente.glb --materials geometry/demo/finishes.json --out projects/demo/v2
 ```
 
-[![Vista da cozinha Bob com materiais e iluminação do V2](docs/bob-v2.jpg)](docs/bob-v2.jpg)
+[![Vista da cozinha Bob com materiais e iluminação do V2](docs/bob-daylight.jpg)](docs/bob-daylight.jpg)
+
+O V2 usa Embree para traçar os raios. Por padrão, a imagem recebe luz direcional, sombras suaves, reflexos e uma aproximação de luz rebatida. Para reproduzir a [iluminação de estúdio anterior](docs/bob-v2.jpg), acrescente `--quality studio`. Para ajustar a câmera vendo o resultado com materiais, abra o [Scout local](scout/README.md#local-v2-preview).
 
 Para outro ambiente, use o GLB da revisão e retire a paleta da cozinha. O V2 usa as câmeras do GLB ou as selecionadas com `--scout Opus-Cameras.json`. Veja [enquadramentos e acabamentos](geometry/README.md#imagens-com-o-v2). O fluxo de imagens estáticas funciona sem Blender e mantém o cache do filme intacto.
 

@@ -1,3 +1,4 @@
+import {localPreview} from './preview.js'
 import {geometry} from './local.js'
 import {init,eye,aim,dir,right,up,vec} from './renderer.js'
 
@@ -8,6 +9,7 @@ const copy=s=>JSON.parse(JSON.stringify(s))
 let info, imported, pending, busy=false
 const canvas=$('view'),gate=$('gate'),stage=$('viewport'),dlg=$('modal')
 
+const preview=localPreview({$,download,toast})
 const fmt=n=>Number(n.toFixed(2)).toString().replace('.',',')
 const ratios={'16:9':16/9,'4:5':.8,'1:1':1,'9:16':9/16,'2:1':2,'4:3':4/3}
 function aspectName(v){return Object.keys(ratios).find(k=>Math.abs(ratios[k]-v)<.005)||fmt(v)+':1'}
@@ -57,6 +59,7 @@ function draw(quick=false){
  engine.draw(s,w,h,quick)
 }
 function repaint(){
+ if(preview&&s)preview.schedule(playing?null:json([s]))
  if(!renderFrame)renderFrame=requestAnimationFrame(()=>{renderFrame=0;draw(true)})
  clearTimeout(finishTimer);finishTimer=setTimeout(()=>draw(),150)
 }
@@ -72,7 +75,7 @@ function update(){
  range('height',s.position[2],fmt(s.position[2])+' m')
  range('near',s.near,fmt(s.near)+' m')
  range('shift',s.shift,fmt(s.shift*100)+' %')
- $('glass').setAttribute('aria-checked',s.glass)
+ $('glass').setAttribute('aria-checked',preview?.enabled||s.glass)
  $('level').setAttribute('aria-checked',s.level)
  all('[data-r]').forEach(b=>b.classList.toggle('active',b.dataset.r===aspectName(s.aspect)))
  all('#primes button').forEach(b=>b.classList.toggle('active',Number(b.textContent)===s.focal))
@@ -184,6 +187,7 @@ $('file').onchange=async e=>{
  $('file').value=''
 }
 $('png').onclick=()=>{
+ if(preview?.enabled)return preview.save()
  stop();engine.draw(s,...dims(s.aspect,1920))
  download(canvas.toDataURL('image/png'),'Opus-Vista.png');draw()
 }
@@ -332,7 +336,7 @@ function stop(){
 $('play').onclick=()=>{
  if(playing)return stop()
  const start=performance.now(),duration=1000*Number($('pace').value)
- remember();playing=true
+ remember();playing=true;preview?.schedule(null)
  $('play').innerHTML=$('stop').innerHTML+'Pausar'
  function tick(t){
   const phase=Math.max(0,(t-start)/duration)
@@ -359,12 +363,13 @@ async function start(){
  shots=info.cameras.slice(0,100).map(normalized)
  initial=copy(shots[0])
  document.body.classList.add('ready')
- list();$('loading').hidden=true;new ResizeObserver(()=>repaint()).observe(stage)
+ list();preview?.activate(()=>{update();repaint()});$('loading').hidden=true;new ResizeObserver(()=>repaint()).observe(stage)
 }
 async function openFile(file){
- if(busy||!file||document.body.classList.contains('ready'))return
+ if(busy||(!file&&!preview)||document.body.classList.contains('ready'))return
  busy=true;$('choose').disabled=true;$('feedback').textContent='Abrindo modelo…'
  try{
+  if(preview)file=await preview.scene()
   if(!/\.glb$/i.test(file.name))throw Error('Selecione um arquivo .glb. O JSON de câmeras pode ser aberto depois.')
   if(file.size>100000000)throw Error('O limite é 100 MB. Remova as texturas e exporte novamente.')
   if(!window.isSecureContext||!crypto.subtle)throw Error('Use uma conexão HTTPS ou abra o HTML localmente.')
@@ -383,7 +388,14 @@ async function openFile(file){
   busy=false;$('choose').disabled=false;$('modelFile').value=''
  }
 }
-$('choose').onclick=()=>$('modelFile').click()
+if(preview){
+ $('newFile').hidden=true
+ $('drop').querySelector('h2').textContent='Render V2'
+ $('drop').querySelector('p').textContent='Modelo do servidor local'
+ $('choose').textContent='Tentar novamente'
+ $('choose').onclick=()=>openFile()
+ openFile()
+}else $('choose').onclick=()=>$('modelFile').click()
 $('modelFile').onchange=e=>openFile(e.target.files[0])
 $('newFile').onclick=()=>{if(confirm('Abrir outro modelo? Exporte as câmeras antes de sair para não perder seus ângulos.'))location.reload()}
 window.ondragover=e=>{e.preventDefault();$('drop').classList.add('over')}
@@ -391,5 +403,5 @@ window.ondragleave=e=>{if(!e.relatedTarget)$('drop').classList.remove('over')}
 window.ondrop=e=>{
  e.preventDefault();$('drop').classList.remove('over')
  if(!document.body.classList.contains('ready'))openFile(e.dataTransfer.files[0])
- else toast('Use o botão de pasta para trocar de modelo.')
+ else if(!preview)toast('Use o botão de pasta para trocar de modelo.')
 }

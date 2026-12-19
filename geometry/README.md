@@ -6,7 +6,7 @@ Para começar, anexe as referências do mesmo ambiente e peça ao agente que lei
 
 ## Reproduzir a cozinha
 
-Use Linux x86-64, Python 3.10 ou superior, NumPy, Pillow, GCC com OpenMP, Embree 4 (libembree4.so.4), ImageMagick, Bash e Fontconfig. A compilação do passe em clay acontece na pasta temporária. Não exige monitor, GPU ou Blender. Execute na raiz. Use a versão testada de [Bob](https://github.com/Bndrwe/bob/tree/4ce71b69ac513e14a93a383d2e23d03ce86464af) no PATH ou defina BOB.
+Use Linux x86-64, Python 3.10 ou superior, NumPy, Pillow, GCC com OpenMP, Embree 4 (libembree4.so.4), ImageMagick, Bash e Fontconfig. O Bob gera a geometria. O passe em clay usa Embree com oclusão de contato e realce das arestas. Não exige monitor, GPU ou Blender. Execute na raiz. Use a versão testada de [Bob](https://github.com/Bndrwe/bob/tree/4ce71b69ac513e14a93a383d2e23d03ce86464af) no PATH ou defina BOB.
 
 ```bash
 mkdir -p projects/tools
@@ -39,13 +39,23 @@ O [Scout Web](../scout/README.md) abre o GLB localmente e reconhece o grupo de v
 
 ## Imagens com o V2
 
-Depois da revisão, renderize o próprio `ambiente.glb` na raiz do repositório. Esta etapa usa Python, NumPy, Pillow, g++ com OpenMP e Embree 4. O V2 compila e monta um cache temporário por execução. Não precisa do executável do Bob nem do Blender para renderizar o GLB pronto.
+Depois da revisão, renderize o próprio `ambiente.glb` na raiz do repositório. Esta etapa usa Python, NumPy, Pillow, g++ com OpenMP e Embree 4. O V2 monta a cena uma vez para todas as câmeras do lote e a descarta no fim. Não precisa do executável do Bob nem do Blender para renderizar o GLB pronto.
 
 ```bash
 python3 geometry/render_v2.py projects/demo/bob/ambiente.glb --materials geometry/demo/finishes.json --out projects/demo/v2
 ```
 
-Use uma pasta nova ou vazia. O resultado inclui um PNG por câmera e um `manifest.json` com o ID do GLB, as contagens de peças e triângulos e a lista de imagens. Primeiro vêm as referências e plantas, depois as quatro vistas da prancha. Use `--shot 2` para selecionar a segunda câmera. O lado maior da imagem tem 1.920 pixels por padrão. Para um teste rápido, use `--size 640 --samples 4`. O padrão é 14 amostras de oclusão por ponto.
+Use uma pasta nova ou vazia. O resultado inclui um PNG por câmera e um `manifest.json` com o ID do GLB, as contagens de peças e triângulos e a lista de imagens. Primeiro vêm as referências e plantas, depois as quatro vistas da prancha. Use `--shot 2` para selecionar a segunda câmera. O lado maior da imagem tem 1.920 pixels por padrão. Para um teste rápido, use `--size 640 --samples 4`. O padrão é até 14 amostras de iluminação por ponto.
+
+### Luz e qualidade
+
+Por padrão, `--quality realistic` simula luz do dia e aproxima um rebote difuso com transferência de cor. O V2 calcula sombras suaves, reflexos, brilho especular GGX e refração no vidro. As superfícies emissivas funcionam como luminárias locais aproximadas, limitadas às 32 maiores. O cálculo usa um reflexo e até oito interfaces transparentes. A iluminação externa depende da orientação das aberturas.
+
+- `--daylight 0.72 -0.49 0.24` dá a direção padrão da cena para a fonte, nos eixos X, Y, Z. Ajuste a direção conforme a janela. O vetor não pode ser zero.
+- `--samples 24` começa com 12 amostras e refina bordas e regiões de luz variável até 24. O modo adaptativo entra a partir de 8 amostras. `--uniform` usa o orçamento inteiro em todas as superfícies difusas.
+- `--quality studio` mantém a iluminação anterior e ignora a direção da luz do dia.
+
+O [Scout local](../scout/README.md#local-v2-preview) mantém a cena em memória entre os movimentos da câmera.
 
 Para usar as câmeras de um cliente, abra o mesmo GLB no Scout Web e exporte o JSON. Exemplo para a sala da seção anterior
 
@@ -57,7 +67,7 @@ O JSON substitui a lista de câmeras do GLB. O V2 confere o ID do arquivo e a es
 
 ### Acabamentos
 
-Sem `--materials`, o V2 aproxima os materiais do Bob usando cor, metal, rugosidade, emissão e transmissão. A iluminação é de estúdio. O render não reproduz mapas de textura, luzes do script nem a animação de montagem da cozinha. Para personalizar os acabamentos, passe um arquivo JSON do projeto com as chaves abaixo.
+Sem `--materials`, o V2 aproxima os materiais do Bob usando cor, metal, rugosidade, emissão e transmissão. O render não reproduz mapas de textura, luzes do script nem a animação de montagem da cozinha. Para personalizar os acabamentos, passe um arquivo JSON do projeto com as chaves abaixo.
 
 ```json
 {
@@ -69,6 +79,19 @@ Sem `--materials`, o V2 aproxima os materiais do Bob usando cor, metal, rugosida
 ```
 
 As regras usam os nomes das peças no GLB e aceitam padrões como `*` e `?`. A última regra aplicável prevalece. Uma regra sem correspondência interrompe a execução. Use cores `#RRGGBB`, reflexão especular de 0 a 1 e um dos acabamentos `plain`, `wall`, `wood`, `wood_horizontal`, `stone`, `tile`, `reeded`, `glass`, `light`, `metal`, `sky` ou `floor`. A [paleta da cozinha](demo/finishes.json) cobre as 2.097 peças da demonstração.
+
+## Desempenho
+
+O passe em clay e o V2 para Bob reutilizam os executáveis compilados. O cache fica em `$XDG_CACHE_HOME/opus-renderer` ou `~/.cache/opus-renderer`. Só os binários e suas assinaturas ficam lá. Os modelos e imagens continuam nas pastas de trabalho. Mudanças no código, na configuração da compilação ou nas ferramentas verificadas invalidam a entrada. Mantenha o g++ instalado. Use `OPUS_CACHE_DIR` com caminho absoluto e privado ou `OPUS_NO_CACHE=1` para recompilar.
+
+Para comparar versões na mesma máquina, execute a primeira linha na versão de referência e a segunda depois da alteração. Preserve o GLB e a paleta.
+
+```bash
+python3 geometry/benchmark_v2.py projects/demo/bob/ambiente.glb --materials geometry/demo/finishes.json --shot 2 > projects/base.json
+python3 geometry/benchmark_v2.py projects/demo/bob/ambiente.glb --materials geometry/demo/finishes.json --shot 2 --against projects/base.json
+```
+
+O teste mede o comando completo, separa a compilação inicial e compara a mediana de três execuções com cache. Verifica a estabilidade dos PNGs entre repetições da mesma versão e falha se a mediana aumentar mais de 20% por padrão. Ajuste com `--max-slowdown`. Omita `--shot` para medir o lote completo.
 
 ## Compatibilidade e testes
 
