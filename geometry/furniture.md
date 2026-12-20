@@ -28,6 +28,12 @@ _tool = extrude2d([(-.01,.197),(.34,.197),(.36,.225),(-.01,.225)],-.012,.005) | 
 unit_drawer_1 = _blank | cut(_tool)
 ```
 
+### Check the assembly in section
+
+Even perfectly aligned fronts can hide an incorrect grip profile or cabinet joint. For each supplied section or detail, verify its scale against a labeled dimension and locate the cutting plane and viewing direction. Reconstruct which panels run through and where the top, back and dividers meet or stop. Trace the grip's slope, depth and endpoints. Compare a matching section of the model and check visible edges in another reference view when available.
+
+Distinguish measured profiles from assumptions. Leave unsupported details unknown. Without sections, continue modeling and list the cuts that would resolve the most uncertainty, such as a cross section through the grip or a vertical section through the top and back. Report visual scores separately from physical errors such as gaps or overlapping panels.
+
 ## Measure a Bob project
 
 Write `furniture.json` in the project folder. Here is one piece. Add the others, using stable IDs and distinct part names. All pixel coordinates use the upright original image with origin at top left. Boxes are [left, top, right, bottom] with exclusive right and bottom. Points use fractions of a named solid's world-axis bounding box in XYZ. For example [0,0,1] is its top corner at minimum X and Y. Choose real, visible corners or edge centers. Inspect curved, beveled and cut edges separately.
