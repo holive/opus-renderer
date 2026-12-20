@@ -22,6 +22,8 @@ The [demo scene](demo/kitchen.pipe) reproduces the final pose of the V1 kitchen.
 
 ## Model a room
 
+Start with the [per-piece inventory and camera checks](furniture.md). The new tools run alongside the existing review command. Numerical camera fitting uses SciPy. The core renderer and the furniture checks still run without SciPy.
+
 1. Save the originals in `projects/room/`, which Git ignores. Copy [example-bob.json](example-bob.json) to `project.json` there and start with [example.pipe](example.pipe). Paths in the JSON are relative to its directory.
 2. Give each reference a `type`. Each `view` and `plan` needs its own camera. A `detail` or `finish` stays in the inventory for visual reference. Use square-pixel PNG, JPEG or WebP files. For a PDF, keep the original and export a PNG that includes the dimensions.
 3. Write one self-contained static script in meters with Z up. Run `"$BOB" spec` for the syntax. Give each solid a unique name based on its module and part. Prefix helpers with `_`. Scout reserves the name `Glazing`. In `glass_parts`, list the panes to hide on the board. They stay visible in the reference comparisons.

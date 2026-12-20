@@ -1,0 +1,77 @@
+# Review furniture in a whole room
+
+Aim to match **every visible furniture feature**. A single missing drawer fails that piece. Keep the rest of the scene useful for framing and scale. Report which checks passed, which failed and which facts remain unknown. Even a perfect set of measured points only describes those points.
+
+## Decide what to model before writing Bob code
+
+1. Give every built-in and freestanding piece an ID. Group by construction, splitting an assembly if a small feature would disappear in a wide view. Include the bed frame, table or chair even if partly covered. Reconcile the same piece across views, mirrors and different poses.
+2. List the visible parts and their order, widths, joint positions, profiles, returns, depth cues and supporting image regions. Inspect original-resolution crops. Count repeated parts from the clearest view. Flag contradictions, shadows and unobserved edges. Never count a reflection as another assembly.
+3. Record the room shell, openings and fixed services for camera calibration and clearance. Keep appliance envelopes, controls and cutouts that affect fit. Use simple shapes for bedding, plants, clothing and props. Preserve their occlusion and scale. Defer fabric folds and leaf detail until the furniture review is complete.
+4. Choose tolerances in original pixels before seeing the result. Ground them in edge blur or annotation uncertainty. Reserve visible joints and endpoints outside the camera fit. Where possible set aside an entire angle until the model is frozen. Record which references informed corrections. After using a check for tuning, label it as fitted and find a fresh check.
+
+## Inspect how each part is built
+
+| Evidence in the crop | What to build and check |
+| --- | --- |
+| Inset grip or groove | Remove material with a cutter or extrude the actual profile. Trace its start, stop, slope and handedness. Inspect the opposite edge and the side view. |
+| Attached handle | Model its projection and attachment. Check its shadow and gap. |
+| Repeated fronts or battens | Separate solids with gaps, reveal widths, alignment and end margins. Keep the same count across views. |
+| Open niche | Model the back plane, exposed edges, lining, open side and setback. Include light channels where visible. |
+| Wardrobe or display | Separate frames, glazing and tracks. Inspect the interior with only glass hidden. |
+| Counter, plinth or end panel | Keep thickness, overhang, seams and recesses distinct from the cabinet body. |
+
+In Bob a cutter can be an extruded 2D profile. The example below opens the top edge of a drawer front. The face points toward negative Y. Adapt the section to the source.
+
+```text
+_blank = box(.48,.021,.22,at=(.24,.0105,.11))
+_tool = extrude2d([(-.01,.197),(.34,.197),(.36,.225),(-.01,.225)],-.012,.005) | rot(90,0,0)
+unit_drawer_1 = _blank | cut(_tool)
+```
+
+## Measure a Bob project
+
+Write `furniture.json` in the project folder. Here is one piece. Add the others, using stable IDs and distinct part names. All pixel coordinates use the upright original image with origin at top left. Boxes are [left, top, right, bottom] with exclusive right and bottom. Points use fractions of a named solid's world-axis bounding box in XYZ. For example [0,0,1] is its top corner at minimum X and Y. Choose real, visible corners or edge centers. Inspect curved, beveled and cut edges separately.
+
+```json
+{
+  "context": ["window opening, wall corner"],
+  "simplified": ["books, vase"],
+  "items": [
+    {
+      "id": "unit",
+      "features": ["three equal fronts", "top recess ending diagonally"],
+      "unknown": ["internal slides"],
+      "counts": {"unit_drawer_*": 3},
+      "crops": {"CAM_REF_01": [200, 120, 550, 650]},
+      "checks": [
+        {"camera": "CAM_REF_01", "part": "unit_drawer_1", "at": [0,0,1], "uv": [241,312], "px": 3}
+      ]
+    }
+  ]
+}
+```
+
+Use one or more exact counts per item. Patterns use shell wildcards and match mesh names in the exported GLB. Avoid broad patterns that also match handles or drawer boxes. Use an empty checks list and explain why in unknown if nothing is measurable. The tool flags this as unverified. Count and point checks cannot certify the type of a pull or find an object omitted from the inventory. Inspect the cuts and compare the inventory to all images independently.
+
+Set `R=projects/room` at the repository root. With reference cameras defined in project.json, run these steps.
+
+```bash
+python3 geometry/fidelity.py "$R/project.json" --crops "$R/inputs"
+python3 geometry/calibrate.py "$R/project.json" "$R/anchors.json" --out "$R/fitted.json"
+python3 geometry/review.py "$R/fitted.json" --out "$R/r02"
+python3 geometry/fidelity.py "$R/fitted.json" "$R/r02"
+```
+
+The first command extracts the requested source regions. The last writes local triptychs and report.json under r02/fidelity. Exit 0 means the listed checks passed. Exit 1 indicates discrepancies or missing evidence. Exit 2 indicates invalid input. Keep all failures in the delivery. Do not drop an item or widen a tolerance to turn a failure into a pass.
+
+### Calibrate the camera
+
+Use SciPy and at least six well-spread 3D anchors per fitted perspective camera. Prefer several depths. Start from a reasonable pose. In anchors.json map camera names to [X,Y,Z,u,v] rows. Example for a box photographed from negative Y:
+
+```json
+{"CAM_REF_01":[[0,0,0,100,500],[1,0,0,500,500],[0,0,1,100,100],[1,0,1,500,100],[0,1,1,150,150],[1,1,1,450,150]]}
+```
+
+The solver varies eye, yaw, pitch and focal length, keeping shift, up and clipping fixed. Pass `--level` to keep the horizon level. It writes a new project next to the original and leaves unspecified cameras alone. With sparse or ambiguous evidence, document manual calibration and use project.json for both commands. Never claim real dimensions based only on a successful projection.
+
+Freeze the cameras, then inspect each triptych and correct only the suspect geometry. For each revision retain the render, its inputs and the full report. State what changed when the old geometry was rendered from the new camera. Separate measured errors from unresolved depth, hidden hardware and conflicting views.

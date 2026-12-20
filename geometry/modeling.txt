@@ -10,6 +10,8 @@ Separate overall views, plans, close-ups and finish samples. Check which room, s
 
 With one overall view, mention once which additional angle would help and why. For example, “A view from the right would help confirm the tall cabinet's depth. I'll work from this photo for now.” Continue without waiting. If the user has already said this is the only photo, just record the uncertainties. If the views already cover the room, start modeling.
 
+For a new Bob room, read geometry/furniture.md now. Write furniture.json next to project.json before modeling. Decide which references and features belong to each piece, what remains uncertain, and which observations to reserve for checking. Inspect the original crops at full resolution. Use the same care for furniture at the edge of a wide shot.
+
 2. Match the geometry across views
 
 When possible, identify five to ten landmarks visible in several images. Try corners, countertop joints, door alignments, columns and openings. Record where each appears. Model each cabinet once, even if another object hides it in some views.
@@ -28,6 +30,8 @@ For plans, use CAM_PLAN_01, CAM_PLAN_02 and so on. Look straight down with an or
 
 Block out the walls, openings, floor, ceiling and cabinet volumes. Check every camera before adding details. If the whole room looks off in one view, check its camera and crop. If a cabinet looks too wide from several angles, check its dimensions. Keep calibrated cameras fixed during review. Repeat the comparison whenever you recalibrate one.
 
+For perspective views with enough independent anchors, run geometry/calibrate.py before refining furniture. Keep a copy of the starting cameras. Re-render unchanged geometry with the new cameras to separate framing changes from shape changes. Lock one camera per view for every piece. Only reopen calibration for a consistent scene-wide error, then repeat all checks on that view.
+
 4. Model what a different angle will reveal
 
 Count the modules, doors, drawers, shelves, recesses, gaps and repeated parts. Preserve asymmetries and differences in width. Check whether a line marks a joint, a reflection or a shadow.
@@ -35,6 +39,8 @@ Count the modules, doors, drawers, shelves, recesses, gaps and repeated parts. P
 Use metric units. Name solids by room, module and part. Model panel thicknesses, exposed sides, fillers, toe kicks, recessed pulls, gaps, setbacks, stone edges, sinks, appliances and profiles that affect the silhouette or contact shadows. Keep doors, drawer fronts, frames and glass panes separate. Inspect a complex part up close before repeating it. Give visible props their own names when they help establish scale or composition.
 
 Use the simplest plausible shape for hidden areas and record what you inferred. Avoid projecting photos onto surfaces to fake depth. Keep furniture shapes, parts and positions consistent across cameras. If a door appears open and closed, use the same leaf and pivot for both poses.
+
+Complete the furniture pass before adding decorative detail. Use named parameters for repeated dimensions. When a crop shows a construction detail, model the profile in section and inspect it obliquely before repeating it. Follow the construction examples in furniture.md.
 
 5. Review the clay renders
 
@@ -49,6 +55,8 @@ Make a four-view board from the same model. Place the 2:1 front view across the 
                countertop meeting a display cabinet. Give it a specific caption.
 
 Look for floating parts, overlapping faces, gaps, missing backs and implausible depths. If glass hides a cabinet interior, hide only the panes on the review board. Keep the frames and note the change in the caption. New angles test the model's internal consistency. Use the original references to judge how closely it matches the visible room.
+
+Run geometry/fidelity.py for new Bob rooms. Review every local comparison, including failures and ambiguous matches. Correct only the affected parameters and rerun the affected views and checks. Record any remaining discrepancy. A board, valid solids or a good average cannot approve an individual piece.
 
 6. Deliver the review
 
