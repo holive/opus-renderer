@@ -94,6 +94,7 @@ def main():
         for name, rows in anchors.items():
             fitted, errors = fit(data['cameras'][name], rows, refs[name], args.level)
             data['cameras'][name] = fitted
+            data.setdefault('calibration_pixels', {})[name] = [row[3:] for row in rows]
             print(f'{name} fit only, {len(rows)} anchors, median {np.median(errors):.2f} px, '
                   f'max {max(errors):.2f} px')
         with args.out.open('x', encoding='utf8') as file:

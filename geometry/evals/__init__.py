@@ -1,0 +1,1 @@
+"""Furniture reconstruction controls."""

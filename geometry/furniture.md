@@ -6,7 +6,7 @@ Aim to match **every visible furniture feature**. A single missing drawer fails 
 
 1. Give every built-in and freestanding piece an ID. Group by construction, splitting an assembly if a small feature would disappear in a wide view. Include the bed frame, table or chair even if partly covered. Reconcile the same piece across views, mirrors and different poses.
 2. List the visible parts and their order, widths, joint positions, profiles, returns, depth cues and supporting image regions. Inspect original-resolution crops. Count repeated parts from the clearest view. Flag contradictions, shadows and unobserved edges. Never count a reflection as another assembly.
-3. Record the room shell, openings and fixed services for camera calibration and clearance. Keep appliance envelopes, controls and cutouts that affect fit. Use simple shapes for bedding, plants, clothing and props. Preserve their occlusion and scale. Defer fabric folds and leaf detail until the furniture review is complete.
+3. Record the room shell, openings and fixed services for camera calibration and clearance. Keep appliance envelopes, controls and cutouts that affect fit. Use simple shapes for bedding, plants, clothing and props. Preserve their occlusion and scale. Represent a plant with its pot and a few masses. Use one envelope for a throw. Skip individual leaves, fringe strands and fabric stitches unless the user asks for them. When furniture checks still fail, spend the next pass on the failed features.
 4. Choose tolerances in original pixels before seeing the result. Ground them in edge blur or annotation uncertainty. Reserve visible joints and endpoints outside the camera fit. Where possible set aside an entire angle until the model is frozen. Record which references informed corrections. After using a check for tuning, label it as fitted and find a fresh check.
 
 ## Inspect how each part is built
@@ -36,13 +36,19 @@ Write `furniture.json` in the project folder. Here is one piece. Add the others,
 {
   "context": ["window opening, wall corner"],
   "simplified": ["books, vase"],
+  "prop_limits": {"plant_*": 4, "throw_fringe_*": 0},
   "items": [
     {
       "id": "unit",
       "features": ["three equal fronts", "top recess ending diagonally"],
       "unknown": ["internal slides"],
       "counts": {"unit_drawer_*": 3},
+      "primary": ["unit_drawer_*"],
       "crops": {"CAM_REF_01": [200, 120, 550, 650]},
+      "sections": [
+        {"part": "unit_drawer_1", "face": "y-", "sample": [0.3,0.95], "mm": [1,20]},
+        {"part": "unit_drawer_1", "face": "y-", "sample": [0.9,0.95], "mm": [0,0.5]}
+      ],
       "checks": [
         {"camera": "CAM_REF_01", "part": "unit_drawer_1", "at": [0,0,1], "uv": [241,312], "px": 3}
       ]
@@ -51,7 +57,13 @@ Write `furniture.json` in the project folder. Here is one piece. Add the others,
 }
 ```
 
+Give each repeated decoration a stable prefix. Set `prop_limits` before modeling to track the maximum solids you intend to spend on each such group. These optional warnings are separate from the furniture result and exit code. A count alone cannot determine visual quality or modeling time. Review the silhouettes and any obstruction of furniture.
+
+Declare the main structural part groups in `primary`. Each entry must be a positive pattern from `counts` and have at least one independent projected point on a matching part. A picture frame above a headboard cannot validate the headboard. Check the TV panel separately from the screen. A missing primary list or a group without independent measurements leaves the item unverified. The reviewer must still check that the chosen patterns cover the actual furniture.
+
 Use one or more exact counts per item. Patterns use shell wildcards and match mesh names in the exported GLB. Avoid broad patterns that also match handles or drawer boxes. Use an empty checks list and explain why in unknown if nothing is measurable. The tool flags this as unverified. Count and point checks cannot certify the type of a pull or find an object omitted from the inventory. Inspect the cuts and compare the inventory to all images independently.
+
+Use optional `sections` for cuts where a bounding box alone would miss a modeling error. The tool traces into the named mesh from its minimum (-) or maximum (+) bounding face. Sample coordinates are fractions along the two remaining axes in XYZ order. Above, the first ray must find a recess near the top left. The second must find the uncut face beyond the stop. A missing intersection fails. Pick the millimeter interval to test the modeled construction. Only claim a measured depth when the source establishes it.
 
 Set `R=projects/room` at the repository root. With reference cameras defined in project.json, run these steps.
 
@@ -62,7 +74,7 @@ python3 geometry/review.py "$R/fitted.json" --out "$R/r02"
 python3 geometry/fidelity.py "$R/fitted.json" "$R/r02"
 ```
 
-The first command extracts the requested source regions. The last writes local triptychs and report.json under r02/fidelity. Exit 0 means the listed checks passed. Exit 1 indicates discrepancies or missing evidence. Exit 2 indicates invalid input. Keep all failures in the delivery. Do not drop an item or widen a tolerance to turn a failure into a pass.
+The first command extracts the requested source regions. Run a fresh review with the current tool. It saves evidence.json to detect changed images, camera assignments, comparisons, glass selection or GLB. The last command writes local triptychs and report.json under r02/fidelity. Exit 0 means the listed checks passed. Exit 1 indicates discrepancies or missing evidence. Exit 2 indicates invalid input. Keep all failures in the delivery. Do not drop an item or widen a tolerance to turn a failure into a pass.
 
 ### Calibrate the camera
 
@@ -72,6 +84,6 @@ Use SciPy and at least six well-spread 3D anchors per fitted perspective camera.
 {"CAM_REF_01":[[0,0,0,100,500],[1,0,0,500,500],[0,0,1,100,100],[1,0,1,500,100],[0,1,1,150,150],[1,1,1,450,150]]}
 ```
 
-The solver varies eye, yaw, pitch and focal length, keeping shift, up and clipping fixed. Pass `--level` to keep the horizon level. It writes a new project next to the original and leaves unspecified cameras alone. With sparse or ambiguous evidence, document manual calibration and use project.json for both commands. Never claim real dimensions based only on a successful projection.
+The solver varies eye, yaw, pitch and focal length, keeping shift, up and clipping fixed. Pass `--level` to keep the horizon level. It writes a new project next to the original and leaves unspecified cameras alone. It records the fitted pixels in `calibration_pixels`. A check within half a pixel per axis in the same view is flagged as a calibration anchor. Mark manually fitted landmarks the same way. Check for reused physical features independently, since two annotations can differ by more than half a pixel. With sparse or ambiguous evidence, document manual calibration and use project.json for both commands. Never claim real dimensions based only on a successful projection.
 
 Freeze the cameras, then inspect each triptych and correct only the suspect geometry. For each revision retain the render, its inputs and the full report. State what changed when the old geometry was rendered from the new camera. Separate measured errors from unresolved depth, hidden hardware and conflicting views.

@@ -1,5 +1,6 @@
 """Review a Bob project or an existing Blender project in clay."""
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -77,6 +78,17 @@ def intake(source):
                 camera_aliases=data.get('camera_aliases', {}),
                 glass_materials=data.get('glass_materials', []),
                 **({'frame': int(data['frame'])} if 'frame' in data else {}))
+
+
+def evidence(job, folder):
+    """Bind each comparison to its source, camera assignment and exported model."""
+    def digest(path):
+        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    refs = {r['key']: dict(camera=r['camera'], source=digest(r['path']),
+                           comparison=digest(folder/('comparison_'+r['key']+'.png')))
+            for r in job['views'] + job['plans']}
+    return dict(references=refs, glb=digest(folder/'scene.glb'),
+                glass_parts=sorted(job['glass_materials']))
 
 
 def run(*args, **kwargs):
@@ -167,6 +179,8 @@ def main():
             for result in work.glob(pattern):
                 if not result.name.endswith('-orig.png'):
                     shutil.copy2(result, out / result.name)
+    if bob:
+        (out/'evidence.json').write_text(json.dumps(evidence(job, out), indent=2))
     print(out / 'board.png')
 
 
