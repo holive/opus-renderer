@@ -1,33 +1,30 @@
 # Build and review a room with Bob
 
-Attach photos or drawings of the same room and ask ChatGPT to follow the [modeling guide](modeling.txt). ChatGPT interprets the images, writes the Bob model and matches the cameras to the references. The review script checks the solids and renders the model. One photo is enough to start. Record any assumptions about depth and hidden surfaces.
+Attach photos or drawings of the same room and ask ChatGPT to follow the [modeling guide](modeling.txt). ChatGPT interprets the images, writes the Bob model and matches the cameras to the references. By default, ChatGPT returns only `scene.glb` and keeps the editable project local. One photo is enough to start. Record any assumptions about depth and hidden surfaces.
 
 ![Kitchen 01 rendered in clay with Bob and Embree](kitchen-bob.jpg)
 
-## Run the kitchen demo
+## Install Bob
 
-Use Linux x86-64, Python 3.10 or later, NumPy, Pillow, g++ with OpenMP, Embree 4 (`libembree4.so.4`), ImageMagick, Bash and Fontconfig. The Embree clay pass adds contact shadows and edge highlights. It runs without a display, GPU or Blender.
+GLB export uses Python 3.10 or later, NumPy, Pillow and Bob. The binary below targets Linux x86-64.
 
-Work from the repository root. If the [tested Bob build](https://github.com/Bndrwe/bob/tree/4ce71b69ac513e14a93a383d2e23d03ce86464af) is already on your PATH, skip to the last line. Otherwise, download it and verify the checksum before running it.
+Work from the repository root. If the [tested Bob build](https://github.com/Bndrwe/bob/tree/4ce71b69ac513e14a93a383d2e23d03ce86464af) is already on your PATH, skip to [Model a room](#model-a-room). Otherwise, download it and verify the checksum before running it.
 
 ```bash
 mkdir -p projects/tools
 curl -fsSL https://raw.githubusercontent.com/Bndrwe/bob/4ce71b69ac513e14a93a383d2e23d03ce86464af/dist/bob-linux-x86_64 -o projects/tools/bob
 echo '314380055aa57f208f1f69f9098f605eff965af716105d1780739c238f95b9fc  projects/tools/bob' | sha256sum -c - && chmod +x projects/tools/bob
 export BOB="$PWD/projects/tools/bob"
-python3 geometry/review.py --demo --out projects/demo/bob
 ```
-
-The [demo scene](demo/kitchen.pipe) reproduces the final pose of the V1 kitchen. Each numeric suffix identifies a part in the original cache. The scene has 2,097 visible objects, including 672 boxes. Leaves, vases, tubes and turned parts use approximate shapes or end caps. Compare the board with the [Workbench version](kitchen-clay.jpg). Both use the same [four cameras](demo/cameras.json), with different lighting.
 
 ## Model a room
 
-Start with the [per-piece inventory and camera checks](furniture.md). The new tools run alongside the existing review command. Numerical camera fitting uses SciPy. The core renderer and the furniture checks still run without SciPy.
+Keep a local [furniture inventory](furniture.md) and inspect the original images before modeling. Numerical camera fitting uses SciPy. Reserve batch crops and reports for an explicit review or evaluation.
 
-1. Save the originals in `projects/room/`, which Git ignores. Copy [example-bob.json](example-bob.json) to `project.json` there and start with [example.pipe](example.pipe). Paths in the JSON are relative to its directory.
-2. Give each reference a `type`. Each `view` and `plan` needs its own camera. A `detail` or `finish` stays in the inventory for visual reference. Use square-pixel PNG, JPEG or WebP files. For a PDF, keep the original and export a PNG that includes the dimensions.
-3. Write one self-contained static script in meters with Z up. Run `"$BOB" spec` for the syntax. Give each solid a unique name based on its module and part. Prefix helpers with `_`. Scout reserves the name `Glazing`. In `glass_parts`, list the panes to hide on the board. They stay visible in the reference comparisons.
-4. Set up cameras in `project.json`. Use `CAM_REF_01`, `CAM_REF_02` and so on for reference views and `CAM_PLAN_01` onward for floor plans. Each comparison uses the source image's aspect ratio. Add `CAM_FRONT` (2004 × 1002) and `CAM_LEFT`, `CAM_RIGHT`, `CAM_DETAIL` (1000 × 752 each) for the board.
+1. Save the originals in `projects/room/`, which Git ignores. Adapt [example-bob.json](example-bob.json) as `project.json` there. Start with [example.pipe](example.pipe) and set `pipe` to the local script name. Keep `scene` and `detail` in the JSON. Use `"detail": ""` if no board is planned. File paths are relative to the JSON.
+2. List only the supplied references, including at least one overall `view`. Give each a `type`. Each `view` and `plan` needs its own camera. A `detail` or `finish` stays in the inventory for visual reference. Use square-pixel PNG, JPEG or WebP files. For a PDF, keep the original and use a local PNG with the dimensions visible as input.
+3. Write one self-contained static script in meters with Z up. Run `"${BOB:-bob}" spec` for the syntax. Give each solid a unique name based on its module and part. Prefix helpers with `_`. Scout reserves the name `Glazing`. List glass panes by name in `glass_parts` so Scout can toggle them. Use `[]` if there are none.
+4. Set up cameras in `project.json`. Use `CAM_REF_01`, `CAM_REF_02` and so on for reference views and `CAM_PLAN_01` onward for floor plans. Remove unused cameras, including the four board cameras, from the example.
 
 | Camera field | How to set it |
 | --- | --- |
@@ -36,6 +33,18 @@ Start with the [per-piece inventory and camera checks](furniture.md). The new to
 | `shift` | Move the center of the crop right and up, in fractions of the image width. |
 | `near` | Set the clipping distance along the optical axis in meters. For a plan, point an orthographic camera straight down and clip through the ceiling. |
 | `up` | Set which direction points to the top of the image. Use this to rotate a plan. |
+
+### Export the GLB
+
+```bash
+python3 geometry/export_glb.py projects/room/project.json --out projects/room/scene.glb
+```
+
+The exporter verifies that each solid is closed and has positive volume. It embeds the reference and plan cameras without rendering. Choose a new filename for each revision. Keep the inputs local and deliver only the GLB. Stop here unless the user requests a review, evaluation or another output.
+
+## Full clay review
+
+For a requested review, install g++ with OpenMP, Embree 4 (`libembree4.so.4`), ImageMagick, Bash and Fontconfig. Add `CAM_FRONT` (2004 × 1002) and `CAM_LEFT`, `CAM_RIGHT`, `CAM_DETAIL` (1000 × 752 each) to `project.json`. Set `detail` to the board caption.
 
 Check the inventory first. Review the main volumes in `r01`, then adjust the model and check the details in `r02`.
 
@@ -49,6 +58,16 @@ The review uses Bob's frame-zero pose and ignores the script's lights and camera
 
 A solid passes when it is closed and has positive volume. Check clearances, collisions and fabrication dimensions separately. Open the GLB in [Scout Web](../scout/README.md#public-viewer) to inspect the room and toggle the glass panes.
 
+## Run the kitchen demo
+
+[Install Bob](#install-bob) and the [clay review tools](#full-clay-review). The demo runs without a display, GPU or Blender.
+
+```bash
+python3 geometry/review.py --demo --out projects/demo/bob
+```
+
+The [demo scene](demo/kitchen.pipe) reproduces the final pose of the V1 kitchen. Each numeric suffix identifies a part in the original cache. The scene has 2,097 visible objects, including 672 boxes. Leaves, vases, tubes and turned parts use approximate shapes or end caps. Compare the board with the [Workbench version](kitchen-clay.jpg). Both use the same [four cameras](demo/cameras.json), with different lighting.
+
 ## Render with V2
 
 Once you have the GLB, you can render it without Bob or Blender. V2 needs Python, NumPy, Pillow, g++ with OpenMP and Embree 4. It builds the scene once per batch and releases it after the last shot.
@@ -57,7 +76,7 @@ Once you have the GLB, you can render it without Bob or Blender. V2 needs Python
 python3 geometry/render_v2.py projects/demo/bob/scene.glb --materials geometry/demo/finishes.json --out projects/demo/v2
 ```
 
-Choose a new or empty directory. It will contain one PNG per camera and a `manifest.json` with the GLB ID, part and triangle counts and image list. The reference views and plans come first, followed by the four board views. Use `--shot 2` for the second camera. The defaults are 1,920 pixels on the long edge and up to 14 lighting samples per point. For a quick check, try `--size 640 --samples 4`.
+Choose a new or empty directory. It will contain one PNG per camera and a `manifest.json` with the GLB ID, part and triangle counts and image list. Reference views and plans come first, followed by any embedded board views. Use `--shot 2` for the second camera. The defaults are 1,920 pixels on the long edge and up to 14 lighting samples per point. For a quick check, try `--size 640 --samples 4`.
 
 ### Lighting and quality
 
@@ -70,7 +89,7 @@ The default `--quality realistic` simulates daylight and approximates one diffus
 [Local Scout preview](../scout/README.md#local-v2-preview) keeps the scene in memory as you move the camera. To render saved shots, open the exact GLB in Scout Web and export its camera JSON.
 
 ```bash
-python3 geometry/render_v2.py projects/room/r02/scene.glb --scout projects/room/Cameras.json --out projects/room/v2
+python3 geometry/render_v2.py projects/room/scene.glb --scout projects/room/Cameras.json --out projects/room/v2
 ```
 
 The JSON replaces the embedded camera list. V2 checks the GLB ID and meter scale. If the GLB changes, export the cameras again. Hiding glass affects only the clay preview. Scout reads perspective lens shifts and near clipping within its control limits. For orthographic plans or camera roll, render the embedded GLB cameras directly.

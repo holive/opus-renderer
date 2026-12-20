@@ -63,6 +63,13 @@ light("area", at=(1,-2,2), look=(0,0,0), power=300, size=2)
             Image.new('RGB',size,(30,90,120)).save(cls.base/name)
         review(cls.out, cls.manifest)
 
+    def test_glb_only_matches_full_review(self):
+        dest = self.base / 'export' / 'cabinet.glb'
+        subprocess.run([sys.executable, ROOT/'export_glb.py', self.manifest, '--out', dest],
+                       check=True, capture_output=True)
+        self.assertEqual(list(dest.parent.iterdir()), [dest])
+        self.assertEqual(dest.read_bytes(), (self.out/'scene.glb').read_bytes())
+
     def test_reference_and_plan_overlays(self):
         for key, original in [('ref_01','ref1'),('plan_01','plan')]:
             src = image(self.base/(original+'.png'))

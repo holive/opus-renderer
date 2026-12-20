@@ -10,8 +10,6 @@ import subprocess
 import numpy as np
 from PIL import Image
 
-from native_build import build_native
-
 ROOT = Path(__file__).resolve().parent
 BOARD = [('front', 2004, 1002), ('left', 1000, 752),
          ('right', 1000, 752), ('detail', 1000, 752)]
@@ -52,7 +50,7 @@ def camera(spec, plan=False):
     return [*eye, *right, *up, *forward, span, sx, sy, near], ortho
 
 
-def shots(job):
+def shots(job, *, require_board=True):
     specs = job['cameras']
     for ref in job['views'] + job['plans']:
         name = ref['camera']
@@ -62,7 +60,9 @@ def shots(job):
     for key, w, h in BOARD:
         name = 'CAM_' + key.upper()
         if name not in specs:
-            raise ValueError(f'Missing camera: {name}')
+            if require_board:
+                raise ValueError(f'Missing camera: {name}')
+            continue
         yield name, key, w, h, camera(specs[name])
 
 
@@ -184,8 +184,8 @@ def render(work, meshes, selected):
         Image.fromarray(rgb).save(work / (key+'.png'))
 
 
-def build(job, work):
-    views = list(shots(job))
+def build_scene(job, work, views):
+    """Validate the static Bob scene and write the Scout GLB before any rendering."""
     src = Path(job['pipe'])
     shutil.copyfile(src, work / 'scene.pipe')
     bob = shutil.which(os.environ.get('BOB', 'bob'))
@@ -214,6 +214,14 @@ def build(job, work):
         raise ValueError('Check the names of the glass panes')
     print(f'Bob: {len(meshes)} solids. Glass panes: {len(panes)}.', flush=True)
     scout_scene(doc, binary, panes, views, work / 'scene.glb')
+    return parts, meshes, panes
+
+
+def build(job, work):
+    from native_build import build_native
+
+    views = list(shots(job))
+    parts, meshes, panes = build_scene(job, work, views)
     (work / 'solids.json').write_text(json.dumps(parts, ensure_ascii=False))
     (work / 'cameras.json').write_text(json.dumps(job['cameras'], indent=2))
     build_native('clay', work)

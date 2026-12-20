@@ -1,6 +1,6 @@
 Reconstruct a room with Bob
 
-Build one editable .pipe script from the supplied references. Define the cameras in project.json. Run the model, inspect the views and fix discrepancies. Stop at the clay review unless the user also asks for materials, photographic lighting or animation.
+For a new Bob room, build one editable .pipe script from the supplied references. Define reference and plan cameras in project.json. Follow steps 1–5 and return only scene.glb by default. For an existing .blend project, keep the source intact and follow the Blender instructions in geometry/README.md.
 
 1. Sort the references
 
@@ -10,7 +10,7 @@ Separate overall views, plans, close-ups and finish samples. Check which room, s
 
 With one overall view, mention once which additional angle would help and why. For example, “A view from the right would help confirm the tall cabinet's depth. I'll work from this photo for now.” Continue without waiting. If the user has already said this is the only photo, just record the uncertainties. If the views already cover the room, start modeling.
 
-For a new Bob room, read geometry/furniture.md now. Write furniture.json next to project.json before modeling. Decide which references and features belong to each piece, what remains uncertain, and which observations to reserve for checking. Inspect the original crops at full resolution. Use the same care for furniture at the edge of a wide shot.
+For a new Bob room, read geometry/furniture.md now. Write furniture.json next to project.json before modeling. Decide which references and features belong to each piece, what remains uncertain, and which observations to reserve for checking. Inspect the original images at full resolution. Keep this inventory and the reference notes local. Generate batch crops and reports only for a requested review or evaluation. Use the same care for furniture at the edge of a wide shot.
 
 2. Match the geometry across views
 
@@ -28,11 +28,11 @@ Name the reference cameras CAM_REF_01, CAM_REF_02 and so on. Preserve the aspect
 
 For plans, use CAM_PLAN_01, CAM_PLAN_02 and so on. Look straight down with an orthographic camera. Adjust the near clip plane so the ceiling and upper cabinets don't hide the area under review.
 
-Block out the walls, openings, floor, ceiling and cabinet volumes. Check every camera before adding details. If the whole room looks off in one view, check its camera and crop. If a cabinet looks too wide from several angles, check its dimensions. Keep calibrated cameras fixed during review. Repeat the comparison whenever you recalibrate one.
+Block out the walls, openings, floor, ceiling and cabinet volumes. Check the projected landmarks against each reference before adding details. If the whole room looks off in one view, check its camera and crop. If a cabinet looks too wide from several angles, check its dimensions. Keep calibrated cameras fixed as you refine the model. Recheck landmarks after recalibration.
 
-For perspective views with enough independent anchors, run geometry/calibrate.py before refining furniture. Keep a copy of the starting cameras. Re-render unchanged geometry with the new cameras to separate framing changes from shape changes. Lock one camera per view for every piece. Only reopen calibration for a consistent scene-wide error, then repeat all checks on that view.
+For perspective views with enough independent anchors, run geometry/calibrate.py before refining furniture. Keep a copy of the starting cameras and use the fitted project file for measurements and export. Reproject the same landmarks to isolate framing changes. Lock one camera per view for every piece. Only reopen calibration for a consistent scene-wide error, then repeat all checks on that view.
 
-With known cameras, keep their supplied poses and skip fitting. Before detailing furniture, trace edges and mark their intersections in the calibrated views. Follow the measurement steps in furniture.md to recover shared dimensions with geometry/measure.py. Reserve separate observations in other views for review.
+With known cameras, keep their supplied poses and skip fitting. Before detailing furniture, trace edges and mark their intersections in the calibrated views. Use geometry/measure.py to recover shared dimensions from well-constrained intersections. Read its output directly. Reserve separate observations in other views for review.
 
 4. Model what a different angle will reveal
 
@@ -42,9 +42,19 @@ Use metric units. Name solids by room, module and part. Model panel thicknesses,
 
 Use the simplest plausible shape for hidden areas and record what you inferred. Avoid projecting photos onto surfaces to fake depth. Keep furniture shapes, parts and positions consistent across cameras. If a door appears open and closed, use the same leaf and pivot for both poses.
 
-Complete the furniture pass before adding decorative detail. Use named parameters for repeated dimensions. When a crop shows a construction detail, model the profile in section and inspect it obliquely before repeating it. Follow the construction examples in furniture.md.
+Complete the furniture pass before adding decorative detail. Use named parameters for repeated dimensions. When a crop shows a construction detail, model the profile in section and check its depth and endpoints before repeating it. Follow the construction examples in furniture.md.
 
-5. Review the clay renders
+5. Export the GLB
+
+Check counts, clearances, joints, panel thicknesses and hidden geometry against the references. Fix discrepancies in the source. Keep the detail field in project.json, using an empty string for a GLB alone. Follow geometry/README.md and run this command from the repository root.
+
+  python3 geometry/export_glb.py projects/room/project.json --out projects/room/scene.glb
+
+Keep the source, project.json and inputs local. Stop after exporting scene.glb. Skip board cameras, review.py, rendering, evaluation and all extra outputs unless requested.
+
+6. Full clay review (only on request)
+
+Add the four board cameras below and a detail caption to project.json. Follow geometry/README.md to run geometry/review.py.
 
 Review the main volumes first, then the details. Open the Embree renders and inspect the model under neutral lighting with a pale matte finish and light contact shadows. For every reference, show the original, the clay render and their overlay at the same crop. Check corners, clearances, reveals, alignments and joints. Correct the largest discrepancies, render the affected views again and check that the other angles still agree. Include a top cutaway for each plan.
 
@@ -58,12 +68,8 @@ Make a four-view board from the same model. Place the 2:1 front view across the 
 
 Look for floating parts, overlapping faces, gaps, missing backs and implausible depths. If glass hides a cabinet interior, hide only the panes on the review board. Keep the frames and note the change in the caption. New angles test the model's internal consistency. Use the original references to judge how closely it matches the visible room.
 
-Run geometry/fidelity.py for new Bob rooms. Review every local comparison, including failures and ambiguous matches. Correct only the affected parameters and rerun the affected views and checks. Record any remaining discrepancy. A board, valid solids or a good average cannot approve an individual piece.
-
-6. Deliver the review
-
-Follow geometry/README.md. Prepare project.json from geometry/example-bob.json and run geometry/review.py. For an existing .blend project, keep the source intact and follow the Blender instructions.
+For a full furniture review, follow geometry/furniture.md and run geometry/fidelity.py. Review every local comparison, including failures and ambiguous matches. Correct only the affected parameters and rerun the affected views and checks. Record any remaining discrepancy. A board, valid solids or a good average cannot approve an individual piece.
 
 Check the GLB geometry, open the previews and inspect solids.json. If the user needs an editable Blender copy, pass --save-blend and reopen the result to check it. If a dependency is missing, say which checks you couldn't run. Use renders of the actual model as evidence.
 
-Deliver the .pipe script, project.json, the Scout GLB, the four-view board and the reference comparisons. Include a short note on corrections, confirmed dimensions and remaining uncertainties.
+For a full review, deliver the GLB, four-view board and reference comparisons. Note corrections, confirmed dimensions and remaining uncertainties. Include the editable source or other exports only if requested.

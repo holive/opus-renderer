@@ -16,11 +16,11 @@ The fridge is partly out of frame. Its width is an estimate. Verify measurements
 
 ## Try it with your photo
 
-Give ChatGPT this repository, the [required tools](geometry/README.md#run-the-kitchen-demo) and a room photo.
+Give ChatGPT this repository, the [required tools](geometry/README.md#install-bob) and a room photo.
 
-> Read AGENTS.md and the modeling guide. Rebuild this room in 3D with Bob. Use Embree for clay previews. Check the camera angle against the photo and flag estimated dimensions. Return the GLB, .pipe file, project.json, photo overlay and four-view board.
+> Read AGENTS.md and the modeling guide. Rebuild this room in 3D with Bob. Match the camera to the photo and return only scene.glb.
 
-The script checks that each solid is closed and has positive volume. Compare the matte *clay* preview with the photo using the 50% overlay.
+ChatGPT keeps the editable model and project files locally. Ask for the source files if you want to edit them yourself, or request a [full clay review](docs/guide.md#check-the-reconstruction) for a four-view board and photo overlays.
 
 ## Generate a new image
 

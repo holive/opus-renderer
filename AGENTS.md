@@ -1,10 +1,18 @@
 # Reconstructing rooms from images
 
-For photos, renders, screenshots or floor plans, read the [modeling guide](geometry/modeling.txt) and [geometry instructions](geometry/README.md). Inventory the attachments, write one Bob `.pipe` model and define the cameras in `project.json`. If the user supplies a single image, proceed and identify what you had to estimate. Keep existing Blender projects in their original format.
+For new Bob rooms, read the [modeling guide](geometry/modeling.txt) and [geometry instructions](geometry/README.md). Inventory the attachments and match the geometry and cameras to the references. With one photo, proceed and note estimates. Keep the originals, editable `.pipe`, `project.json` and other modeling inputs local under `projects/`.
 
-For new Bob rooms, follow the [furniture review](geometry/furniture.md). Inventory every furniture assembly before writing geometry. Spend the detail budget on its visible construction. Check each assembly against its own reference crops with fixed cameras. Deliver the inventory, measurements and unresolved items with the model. Existing Blender projects and the kitchen regression demo keep their own workflows.
+Use the [furniture guide](geometry/furniture.md) to inventory every assembly internally before modeling. Read the original images closely and model the visible construction of each piece. Reserve batch crops, fidelity checks and reports for an explicit review or evaluation request.
 
-Keep client references and outputs under `projects/`. Deliver the editable source, GLB, clay board and reference comparisons. Use the kitchen in `geometry/fixtures/` for regression tests or when the user specifically asks for that kitchen.
+**Return only `scene.glb` by default.** Keep the reference and plan cameras. Skip the four board cameras.
+
+```bash
+python3 geometry/export_glb.py projects/room/project.json --out projects/room/scene.glb
+```
+
+Stop after export. Only run `review.py`, renderers or evaluation tools when requested. Generate boards, images, overlays, reports, PDFs, HTML viewers, ZIPs or other deliverables only on request.
+
+Keep existing Blender projects in their original format. Use the kitchen in `geometry/fixtures/` for regression tests or when the user specifically asks for that kitchen.
 
 To render materials, run `geometry/render_v2.py` on the approved `scene.glb` with the project's palette. Pass the matching Scout camera JSON with `--scout` when available.
 

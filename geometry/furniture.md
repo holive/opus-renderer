@@ -1,13 +1,13 @@
-# Review furniture in a whole room
+# Model furniture in a whole room
 
-Aim to match **every visible furniture feature**. A single missing drawer fails that piece. Keep the rest of the scene useful for framing and scale. Report which checks passed, which failed and which facts remain unknown. Even a perfect set of measured points only describes those points.
+Aim to match **every visible furniture feature**. A single missing drawer fails that piece. Keep the rest of the scene useful for framing and scale. Keep the inventory and measurements local. By default, [export only the GLB](README.md#export-the-glb). Generate batch crops, comparisons and reports only for a requested review or evaluation.
 
 ## Decide what to model before writing Bob code
 
 1. Give every built-in and freestanding piece an ID. Group by construction, splitting an assembly if a small feature would disappear in a wide view. Include the bed frame, table or chair even if partly covered. Reconcile the same piece across views, mirrors and different poses.
-2. List the visible parts and their order, widths, joint positions, profiles, returns, depth cues and supporting image regions. Inspect original-resolution crops. Count repeated parts from the clearest view. Flag contradictions, shadows and unobserved edges. Never count a reflection as another assembly.
+2. List the visible parts and their order, widths, joint positions, profiles, returns, depth cues and supporting image regions. Zoom in on the original images at full resolution. Count repeated parts from the clearest view. Flag contradictions, shadows and unobserved edges. Never count a reflection as another assembly.
 3. Record the room shell, openings and fixed services for camera calibration and clearance. Keep appliance envelopes, controls and cutouts that affect fit. Use simple shapes for bedding, plants, clothing and props. Preserve their occlusion and scale. Represent a plant with its pot and a few masses. Use one envelope for a throw. Skip individual leaves, fringe strands and fabric stitches unless the user asks for them. When furniture checks still fail, spend the next pass on the failed features.
-4. Choose tolerances in original pixels before seeing the result. Ground them in edge blur or annotation uncertainty. Reserve visible joints and endpoints outside the camera fit. Where possible set aside an entire angle until the model is frozen. Record which references informed corrections. After using a check for tuning, label it as fitted and find a fresh check.
+4. For a requested evaluation, choose tolerances in original pixels before seeing the result. Ground them in edge blur or annotation uncertainty. Reserve visible joints and endpoints outside the camera fit. Where possible set aside an entire angle until the model is frozen. Record which references informed corrections. After using a check for tuning, label it as fitted and find a fresh check.
 
 ## Inspect how each part is built
 
@@ -32,11 +32,11 @@ unit_drawer_1 = _blank | cut(_tool)
 
 Even perfectly aligned fronts can hide an incorrect grip profile or cabinet joint. For each supplied section or detail, verify its scale against a labeled dimension and locate the cutting plane and viewing direction. Reconstruct which panels run through and where the top, back and dividers meet or stop. Trace the grip's slope, depth and endpoints. Compare a matching section of the model and check visible edges in another reference view when available.
 
-Distinguish measured profiles from assumptions. Leave unsupported details unknown. Without sections, continue modeling and list the cuts that would resolve the most uncertainty, such as a cross section through the grip or a vertical section through the top and back. Report visual scores separately from physical errors such as gaps or overlapping panels.
+Distinguish measured profiles from assumptions. Leave unsupported details unknown. Without sections, continue modeling and list the cuts that would resolve the most uncertainty, such as a cross section through the grip or a vertical section through the top and back. In a requested review, separate visual scores from physical errors such as gaps or overlapping panels.
 
 ## Measure a Bob project
 
-Write `furniture.json` in the project folder. Here is one piece. Add the others, using stable IDs and distinct part names. All pixel coordinates use the upright original image with origin at top left. Boxes are [left, top, right, bottom] with exclusive right and bottom. Points use fractions of a named solid's world-axis bounding box in XYZ. For example [0,0,1] is its top corner at minimum X and Y. Choose real, visible corners or edge centers. Inspect curved, beveled and cut edges separately.
+Write `furniture.json` in the project folder. Record the IDs, features, unknowns, part counts and source regions before modeling. The example includes additional fields for an optional evaluation. Here is one piece. Add the others, using stable IDs and distinct part names. All pixel coordinates use the upright original image with origin at top left. Boxes are [left, top, right, bottom] with exclusive right and bottom. Points use fractions of a named solid's world-axis bounding box in XYZ. For example [0,0,1] is its top corner at minimum X and Y. Choose real, visible corners or edge centers. Inspect curved, beveled and cut edges separately.
 
 ```json
 {
@@ -64,6 +64,8 @@ Write `furniture.json` in the project folder. Here is one piece. Add the others,
 }
 ```
 
+### Prepare checks for a requested evaluation
+
 Declare `separations` for pairs whose world-axis bounding boxes must be apart. Check each passage or door against the solid wall segments around its opening. A closed door can look correct even when embedded in an uncut wall. The check compares the largest signed gap across X, Y and Z to the specified minimum, allowing 0.001 mm of rounding. A negative value means overlapping envelopes. For rotated, hollow or interlocking parts inspect actual sections instead. This check does not simulate hinge motion.
 
 Give each repeated decoration a stable prefix. Set `prop_limits` before modeling to track the maximum solids you intend to spend on each such group. These optional warnings are separate from the furniture result and exit code. A count alone cannot determine visual quality or modeling time. Review the silhouettes and any obstruction of furniture.
@@ -74,22 +76,21 @@ Use one or more exact counts per item. Patterns use shell wildcards and match me
 
 Use optional `sections` for cuts where a bounding box alone would miss a modeling error. The tool traces into the named mesh from its minimum (-) or maximum (+) bounding face. Sample coordinates are fractions along the two remaining axes in XYZ order. Above, the first ray must find a recess near the top left. The second must find the uncut face beyond the stop. A missing intersection fails. Pick the millimeter interval to test the modeled construction. Only claim a measured depth when the source establishes it.
 
-Set `R=projects/room` at the repository root. With reference cameras defined in project.json, run these steps.
+### Fit and measure during modeling
+
+Run these commands from the repository root as needed. Skip measurement if no intersections can be located.
 
 ```bash
-python3 geometry/fidelity.py "$R/project.json" --crops "$R/inputs"
+R=projects/room
 P="$R/project.json"
 # Only if the cameras need fitting and have sufficient anchors
 # python3 geometry/calibrate.py "$P" "$R/anchors.json" --out "$R/fitted.json"
 # P="$R/fitted.json"
 # With fixed cameras, measure before building the detailed model
-python3 geometry/measure.py "$P" "$R/points.json" --px 3 > "$R/measurements.json"
-# After modeling
-python3 geometry/review.py "$P" --out "$R/r02"
-python3 geometry/fidelity.py "$P" "$R/r02"
+python3 geometry/measure.py "$P" "$R/points.json" --px 3
 ```
 
-The first command extracts the requested source regions. Uncomment both fitting lines only when solving for cameras. Skip the measurement command if no intersections can be located. Run a fresh review with the current tool. It saves evidence.json to detect changed images, camera assignments, comparisons, glass selection or GLB. The last command writes local triptychs and report.json under r02/fidelity. Exit 0 means the listed checks passed. Exit 1 indicates discrepancies or missing evidence. Exit 2 indicates invalid input. Keep all failures in the delivery. Do not drop an item or widen a tolerance to turn a failure into a pass.
+If you fitted cameras, use `"$P"` in place of `projects/room/project.json` in the [GLB export](README.md#export-the-glb) to keep the fitted poses.
 
 ### Calibrate the camera
 
@@ -115,6 +116,18 @@ With known cameras, leave both fitting lines commented and keep `P="$R/project.j
 The tool uses original upright pixels and accepts perspective and orthographic references, including plans. It reports XYZ in meters and the largest reprojection error per axis for each view. Choose `--px` from annotation uncertainty. Exit 1 flags excessive error. Exit 2 means invalid input or unusable geometry. Recheck correspondences and weak viewing angles. A single ray cannot confirm its assumed plane. Skip measurement where depth is unconstrained.
 
 Derive spans from the recovered endpoints. Use one named parameter for each shared joint, level or setback so adjacent parts meet. Resolve placement and clearances first, then divisions and profiles, then props. Keep input pixels out of `furniture.json` checks. Reprojection here measures fit only. Test the exported parts against reserved landmarks in other views.
+
+## Review furniture only on request
+
+Add the [board cameras and caption](README.md#full-clay-review) to the active project. From the repository root, set `R=projects/room` and `P="$R/project.json"` or use the fitted file. Run the first command to extract source crops and the last two after modeling.
+
+```bash
+python3 geometry/fidelity.py "$P" --crops "$R/inputs"
+python3 geometry/review.py "$P" --out "$R/r02"
+python3 geometry/fidelity.py "$P" "$R/r02"
+```
+
+Run a fresh review with the current tool. It saves evidence.json to detect changed images, camera assignments, comparisons, glass selection or GLB. The last command writes local triptychs and report.json under r02/fidelity. Exit 0 means the listed checks passed. Exit 1 indicates discrepancies or missing evidence. Exit 2 indicates invalid input. Keep all failures in the delivery. Do not drop an item or widen a tolerance to turn a failure into a pass.
 
 ### Review corrections
 

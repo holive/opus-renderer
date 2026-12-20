@@ -2,7 +2,19 @@
 
 [Back to the project](../README.md)
 
+## Export a room
+
+For a new Bob room, ChatGPT returns only `scene.glb`. The editable model, `project.json` and references stay local. Follow the [setup and modeling instructions](../geometry/README.md#install-bob), then run this from the repository root with a new output filename.
+
+```bash
+python3 geometry/export_glb.py projects/room/project.json --out projects/room/scene.glb
+```
+
+Open the GLB in [Scout Web](../scout/README.md#public-viewer) to inspect the room. Request a full clay review if you also want the comparisons and board below.
+
 ## Check the reconstruction
+
+For a full review, use the files in the review directory.
 
 1. Open `comparison_ref_01.png`. Compare the photo, the clay render and the 50% overlay. Look for double edges at corners, along the counter and around openings.
 2. Check the front, left, right and detail views in `board.png`. Look for floating parts, overlaps and unexpected gaps.
@@ -15,7 +27,7 @@ ChatGPT interprets the photo, writes a `.pipe` model and sets up the cameras in 
 
 ### Check your installation
 
-Follow the [Linux setup instructions](../geometry/README.md#run-the-kitchen-demo). Run this command from the repository root. It uses the bundled demo kitchen, which differs from the kitchen in the [photo example](../README.md#one-kitchen-two-views).
+Follow the [demo setup instructions](../geometry/README.md#run-the-kitchen-demo). Run this command from the repository root. It uses the bundled demo kitchen, which differs from the kitchen in the [photo example](../README.md#one-kitchen-two-views).
 
 ```bash
 python3 geometry/review.py --demo --out projects/demo/bob
@@ -23,7 +35,7 @@ python3 geometry/review.py --demo --out projects/demo/bob
 
 ### Review a new room
 
-Follow the [modeling instructions](../geometry/README.md#model-a-room). Save `project.json`, the `.pipe` script and the photos in `projects/kitchen/`. Start with the [example JSON](../geometry/example-bob.json) and [cabinet model](../geometry/example.pipe). If you only have one photo, keep just that view in `references`. Check the file paths.
+Follow the [modeling instructions](../geometry/README.md#model-a-room). Save `project.json`, the `.pipe` script and the photos in `projects/kitchen/`. Start with the [example JSON](../geometry/example-bob.json) and [cabinet model](../geometry/example.pipe). If you only have one photo, keep just that view in `references`. Check the file paths and include all four [board cameras](../geometry/README.md#full-clay-review).
 
 ```bash
 python3 geometry/review.py projects/kitchen/project.json --check
