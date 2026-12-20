@@ -72,12 +72,18 @@ Set `R=projects/room` at the repository root. With reference cameras defined in 
 
 ```bash
 python3 geometry/fidelity.py "$R/project.json" --crops "$R/inputs"
-python3 geometry/calibrate.py "$R/project.json" "$R/anchors.json" --out "$R/fitted.json"
-python3 geometry/review.py "$R/fitted.json" --out "$R/r02"
-python3 geometry/fidelity.py "$R/fitted.json" "$R/r02"
+P="$R/project.json"
+# Only if the cameras need fitting and have sufficient anchors
+# python3 geometry/calibrate.py "$P" "$R/anchors.json" --out "$R/fitted.json"
+# P="$R/fitted.json"
+# With fixed cameras, measure before building the detailed model
+python3 geometry/measure.py "$P" "$R/points.json" --px 3 > "$R/measurements.json"
+# After modeling
+python3 geometry/review.py "$P" --out "$R/r02"
+python3 geometry/fidelity.py "$P" "$R/r02"
 ```
 
-The first command extracts the requested source regions. Run a fresh review with the current tool. It saves evidence.json to detect changed images, camera assignments, comparisons, glass selection or GLB. The last command writes local triptychs and report.json under r02/fidelity. Exit 0 means the listed checks passed. Exit 1 indicates discrepancies or missing evidence. Exit 2 indicates invalid input. Keep all failures in the delivery. Do not drop an item or widen a tolerance to turn a failure into a pass.
+The first command extracts the requested source regions. Uncomment both fitting lines only when solving for cameras. Skip the measurement command if no intersections can be located. Run a fresh review with the current tool. It saves evidence.json to detect changed images, camera assignments, comparisons, glass selection or GLB. The last command writes local triptychs and report.json under r02/fidelity. Exit 0 means the listed checks passed. Exit 1 indicates discrepancies or missing evidence. Exit 2 indicates invalid input. Keep all failures in the delivery. Do not drop an item or widen a tolerance to turn a failure into a pass.
 
 ### Calibrate the camera
 
@@ -87,6 +93,23 @@ Use SciPy and at least six well-spread 3D anchors per fitted perspective camera.
 {"CAM_REF_01":[[0,0,0,100,500],[1,0,0,500,500],[0,0,1,100,100],[1,0,1,500,100],[0,1,1,150,150],[1,1,1,450,150]]}
 ```
 
-The solver varies eye, yaw, pitch and focal length, keeping shift, up and clipping fixed. Pass `--level` to keep the horizon level. It writes a new project next to the original and leaves unspecified cameras alone. It records the fitted pixels in `calibration_pixels`. A check within half a pixel per axis in the same view is flagged as a calibration anchor. Mark manually fitted landmarks the same way. Check for reused physical features independently, since two annotations can differ by more than half a pixel. With sparse or ambiguous evidence, document manual calibration and use project.json for both commands. Never claim real dimensions based only on a successful projection.
+The solver varies eye, yaw, pitch and focal length, keeping shift, up and clipping fixed. Pass `--level` to keep the horizon level. It writes a new project next to the original and leaves unspecified cameras alone. It records the fitted pixels in `calibration_pixels`. A check within half a pixel per axis in the same view is flagged as a calibration anchor. Mark manually fitted landmarks the same way. Check for reused physical features independently, since two annotations can differ by more than half a pixel. With sparse or ambiguous evidence, document manual calibration and keep using project.json. Never claim real dimensions based only on a successful projection.
 
-Freeze the cameras, then inspect each triptych and correct only the suspect geometry. For each revision retain the render, its inputs and the full report. State what changed when the old geometry was rendered from the new camera. Separate measured errors from unresolved depth, hidden hardware and conflicting views.
+### Measure before detailing
+
+With known cameras, leave both fitting lines commented and keep `P="$R/project.json"`. Trace long edges first. Mark where fronts, returns, rails and panel ends meet. In `points.json`, pair the same physical intersection across well-separated views of the same pose. For a point on an independently established plane, use one pixel and plane coefficients [a,b,c,d] for aX+bY+cZ=d. Here the foot lies on Z=0.
+
+```json
+{
+  "top_joint": {"pixels": {"CAM_REF_01": [420,230], "CAM_REF_02": [317,245]}},
+  "foot": {"pixels": {"CAM_REF_01": [420,560]}, "plane": [0,0,1,0]}
+}
+```
+
+The tool uses original upright pixels and accepts perspective and orthographic references, including plans. It reports XYZ in meters and the largest reprojection error per axis for each view. Choose `--px` from annotation uncertainty. Exit 1 flags excessive error. Exit 2 means invalid input or unusable geometry. Recheck correspondences and weak viewing angles. A single ray cannot confirm its assumed plane. Skip measurement where depth is unconstrained.
+
+Derive spans from the recovered endpoints. Use one named parameter for each shared joint, level or setback so adjacent parts meet. Resolve placement and clearances first, then divisions and profiles, then props. Keep input pixels out of `furniture.json` checks. Reprojection here measures fit only. Test the exported parts against reserved landmarks in other views.
+
+### Review corrections
+
+Keep cameras fixed, inspect each triptych and correct only the suspect geometry. For each revision retain the render, its inputs and the full report. State what changed when the old geometry was rendered from the new camera. Separate measured errors from unresolved depth, hidden hardware and conflicting views.

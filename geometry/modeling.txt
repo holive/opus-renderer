@@ -32,6 +32,8 @@ Block out the walls, openings, floor, ceiling and cabinet volumes. Check every c
 
 For perspective views with enough independent anchors, run geometry/calibrate.py before refining furniture. Keep a copy of the starting cameras. Re-render unchanged geometry with the new cameras to separate framing changes from shape changes. Lock one camera per view for every piece. Only reopen calibration for a consistent scene-wide error, then repeat all checks on that view.
 
+With known cameras, keep their supplied poses and skip fitting. Before detailing furniture, trace edges and mark their intersections in the calibrated views. Follow the measurement steps in furniture.md to recover shared dimensions with geometry/measure.py. Reserve separate observations in other views for review.
+
 4. Model what a different angle will reveal
 
 Count the modules, doors, drawers, shelves, recesses, gaps and repeated parts. Preserve asymmetries and differences in width. Check whether a line marks a joint, a reflection or a shadow.
