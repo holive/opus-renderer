@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image
 
 from calibrate import fit, project
-from fidelity import evaluate, inventory, prop_counts, recess_mm, run
+from fidelity import evaluate, inventory, prop_counts, recess_mm, run, separation
 from bob_review import ROOT, read_glb, triangles
 
 
@@ -113,6 +113,18 @@ class LocalChecks(unittest.TestCase):
         for face in ('y+', 'y-'):
             self.assertAlmostEqual(recess_mm(planes, face, [.4, .9]), 0)
         self.assertIsNone(recess_mm(planes, 'x-', [.4, .9]))
+
+    def test_door_inside_solid_wall(self):
+        pair = dict(parts=['door', 'wall'], min_mm=1)
+        meshes = dict(door=np.concatenate([front(.025), front(.075)]),
+                      wall=np.concatenate([front(), front(.1)]))
+        self.assertFalse(separation(pair, meshes)['passed'])
+        meshes['wall'] += [1.002, 0, 0]
+        gap = separation(pair, meshes)
+        self.assertTrue(gap['passed'])
+        self.assertAlmostEqual(gap['gap_mm'], 2.)
+        del meshes['door']
+        self.assertFalse(separation(pair, meshes)['passed'])
 
     def test_separate_handle_does_not_create_recess(self):
         self.item['sections'] = [dict(part='drawer_1', face='y-', sample=[.4, .9], mm=[1, 20])]

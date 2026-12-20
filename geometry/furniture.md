@@ -36,6 +36,7 @@ Write `furniture.json` in the project folder. Here is one piece. Add the others,
 {
   "context": ["window opening, wall corner"],
   "simplified": ["books, vase"],
+  "separations": [{"parts": ["unit_drawer_1", "unit_drawer_2"], "min_mm": 1}],
   "prop_limits": {"plant_*": 4, "throw_fringe_*": 0},
   "items": [
     {
@@ -56,6 +57,8 @@ Write `furniture.json` in the project folder. Here is one piece. Add the others,
   ]
 }
 ```
+
+Declare `separations` for pairs whose world-axis bounding boxes must be apart. Check each passage or door against the solid wall segments around its opening. A closed door can look correct even when embedded in an uncut wall. The check compares the largest signed gap across X, Y and Z to the specified minimum, allowing 0.001 mm of rounding. A negative value means overlapping envelopes. For rotated, hollow or interlocking parts inspect actual sections instead. This check does not simulate hinge motion.
 
 Give each repeated decoration a stable prefix. Set `prop_limits` before modeling to track the maximum solids you intend to spend on each such group. These optional warnings are separate from the furniture result and exit code. A count alone cannot determine visual quality or modeling time. Review the silhouettes and any obstruction of furniture.
 

@@ -15,6 +15,11 @@ from review import evidence, intake
 
 def inventory(data, sizes):
     items = data['items']
+    for pair in data.get('separations', []):
+        a, b = pair['parts']
+        if (not a or not b or a == b or not isinstance(pair['parts'], list)
+                or not 0 <= pair.get('min_mm', 0) < float('inf')):
+            raise ValueError('Expected two different names and a nonnegative minimum gap')
     limits = data.get('prop_limits', {})
     if not isinstance(limits, dict) or any(not pattern.strip() or type(limit) is not int
                                            or limit < 0 for pattern, limit in limits.items()):
@@ -131,6 +136,19 @@ def evaluate(item, meshes, cameras, sizes, fitted=None):
                 checks=checks, sections=sections, unknown=item.get('unknown', []))
 
 
+def separation(pair, meshes):
+    # Signed gap on the most separated world axis of the two envelopes.
+    a, b = pair['parts']
+    if a not in meshes or b not in meshes:
+        return dict(pair, passed=False, reason='missing part')
+    first, second = meshes[a], meshes[b]
+    gap = np.maximum(first.min((0, 1)) - second.max((0, 1)),
+                     second.min((0, 1)) - first.max((0, 1)))
+    mm = float(gap.max()) * 1000
+    return dict(pair, gap_mm=mm, axis='xyz'[gap.argmax()],
+                passed=mm + .001 >= pair.get('min_mm', 0))
+
+
 def prop_counts(limits, meshes):
     counts = {}
     for pattern, limit in limits.items():
@@ -187,12 +205,18 @@ def run(source, review=None, crops=None):
     if not review:
         return 0
     passed = all(s['status'] == 'measured' for s in results)
+    gaps = [separation(pair, meshes) for pair in data.get('separations', [])]
+    for result in gaps:
+        if not result['passed']:
+            print('Check separation:', *result['parts'])
+    passed = passed and all(result['passed'] for result in gaps)
     props = prop_counts(data.get('prop_limits', {}), meshes)
     for pattern, count in props.items():
         if count['over_limit']:
             print(f"Review prop detail: {pattern} has {count['count']} solids, limit {count['limit']}")
     report = dict(all_listed_checks_passed=passed, items=results, prop_counts=props,
-                  scope='Named counts, section samples and projected landmarks only. Inspect visible features manually.')
+                  separations=gaps,
+                  scope='Counts, envelopes, sections and projected landmarks only. Inspect visible features manually.')
     (out/'report.json').write_text(json.dumps(report, indent=2, allow_nan=False))
     for result in results:
         print(result['id'], result['status'])
