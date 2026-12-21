@@ -72,6 +72,70 @@ class LocalChecks(unittest.TestCase):
     def score(self):
         return evaluate(self.item, self.parts, {CAM: VIEW}, {CAM: SIZE})['status']
 
+    def individual(self, fitted=None):
+        return evaluate(self.item, self.parts, {CAM: VIEW}, {CAM: SIZE}, fitted, per_part=True)
+
+    def test_one_point_cannot_cover_three_fronts(self):
+        for name in ('drawer_2', 'drawer_3'):
+            self.parts[name] += [5, 0, 0]
+        self.assertEqual(self.score(), 'measured')  # original group mode
+        result = self.individual()
+        self.assertEqual(result['status'], 'unverified')
+        self.assertEqual(result['unmeasured_primary'], ['drawer_*'])
+        self.assertEqual(result['unmeasured_parts'], ['drawer_2', 'drawer_3'])
+        self.assertEqual(result['parts']['drawer_1']['status'], 'measured')
+        self.item['checks'].append(dict(self.item['checks'][0], part='drawer_2'))
+        result = self.individual()
+        self.assertEqual(result['status'], 'failed')
+        self.assertEqual(result['parts']['drawer_2']['status'], 'failed')
+        self.assertEqual(result['parts']['drawer_3']['status'], 'unverified')
+
+    def test_each_primary_point_and_calibration_reuse(self):
+        for n, x in [(2, -.25), (3, .25)]:
+            part = f'drawer_{n}'
+            self.parts[part] += [x, 0, 0]
+            self.item['checks'].append(dict(self.item['checks'][0], part=part,
+                                            uv=[400+400*x, 300]))
+        self.assertEqual(self.individual()['status'], 'measured')
+        result = self.individual({CAM: [[500.5, 299.5]]})
+        self.assertEqual(result['status'], 'unverified')
+        self.assertEqual(result['unmeasured_parts'], ['drawer_3'])
+        self.assertEqual(result['parts']['drawer_3']['calibration_checks'], 1)
+        self.assertEqual(result['parts']['drawer_3']['independent_checks'], 0)
+        for invalid in ({'typo': [[400, 300]]}, {CAM: [[400]]}, {CAM: [[float('nan'), 300]]}):
+            with self.assertRaises(ValueError):
+                self.individual(invalid)
+
+    def test_missing_count_and_missing_named_part(self):
+        del self.parts['drawer_3']
+        result = self.individual()
+        self.assertEqual(result['status'], 'failed')
+        self.assertEqual(result['counts']['drawer_*']['missing_count'], 1)
+        self.assertNotIn('drawer_3', result['parts'])  # wildcard cannot identify a missing name
+        self.item['counts']['drawer_3'] = 1
+        self.assertFalse(self.individual()['parts']['drawer_3']['present'])
+
+    def test_section_and_declarations_do_not_prove_position(self):
+        self.item['sections'] = [dict(part='drawer_2', face='y-', sample=[.4, .9], mm=[0, 1])]
+        axis = dict(source='measured', basis='Dimension on plan', uncertainty_mm=2)
+        self.item['provenance'] = dict(drawer_2=dict(x=axis))
+        result = self.individual()
+        part = result['parts']['drawer_2']
+        self.assertEqual(part['status'], 'unverified')
+        self.assertEqual(part['section_checks'], 1)
+        self.assertEqual(part['provenance'], dict(x=axis))
+        self.assertEqual(result['parts']['drawer_1']['provenance'], {})
+        self.item['sections'][0]['mm'] = [1, 2]
+        self.assertEqual(self.individual()['parts']['drawer_2']['status'], 'failed')
+        for invalid in (dict(source='certain'), dict(uncertainty_mm=-1), dict(basis=' ')):
+            self.item['provenance']['drawer_2']['x'] = dict(axis, **invalid)
+            with self.assertRaises(ValueError):
+                self.individual()
+
+    def test_per_part_requires_a_review(self):
+        with self.assertRaisesRegex(ValueError, 'requires a review'):
+            run(Path('project.json'), crops=Path('crops'), per_part=True)
+
     def test_missing_front_fails_despite_matching_outline(self):
         self.assertEqual(self.score(), 'measured')
         del self.parts['drawer_3']
@@ -154,6 +218,7 @@ class BobControls(unittest.TestCase):
             root = Path(directory)
             source = root/'project.json'
             data = json.loads((ROOT/'example-bob.json').read_text())
+            data['calibration_pixels'] = {CAM: [[901, 740]]}
             source.write_text(json.dumps(data))
             shutil.copy(ROOT/'example.pipe', root/'example.pipe')
             Image.new('RGB', (2000, 1400), 'red').save(root/'ref1.png')
@@ -170,6 +235,33 @@ class BobControls(unittest.TestCase):
                 self.assertEqual(crop.size, (540, 180))
             with self.assertRaises(ValueError):
                 run(source, out)
+            shutil.rmtree(out/'fidelity')
+            command = [sys.executable, ROOT/'fidelity.py', source, out, '--per-part']
+            subprocess.run(command, check=True)
+            shutil.rmtree(out/'fidelity')
+            item['primary'].append('*_panel')
+            (root/'furniture.json').write_text(json.dumps(dict(items=[item])))
+            self.assertEqual(subprocess.run(command).returncode, 1)
+            report = json.loads((out/'fidelity/report.json').read_text())
+            self.assertTrue(report['per_part'])
+            self.assertFalse(report['all_listed_checks_passed'])
+            self.assertEqual(len(report['items'][0]['unmeasured_parts']), 2)
+            shutil.rmtree(out/'fidelity')
+            source.write_text(json.dumps(dict(data, calibration_pixels={})))
+            stale = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(stale.returncode, 2)
+            self.assertIn('Stale', stale.stderr)
+            self.assertFalse((out/'fidelity').exists())
+            source.write_text(json.dumps(data))
+            manifest = out/'evidence.json'
+            recorded = json.loads(manifest.read_text())
+            self.assertEqual(recorded.pop('calibration_pixels'), data['calibration_pixels'])
+            manifest.write_text(json.dumps(recorded))
+            with self.assertRaisesRegex(ValueError, 'Stale'):
+                run(source, out, per_part=True)
+            item['primary'] = ['shelf']
+            (root/'furniture.json').write_text(json.dumps(dict(items=[item])))
+            self.assertEqual(run(source, out), 0)  # legacy group comparison remains usable
             shutil.rmtree(out/'fidelity')
             ref = root/'ref1.png'
             saved = ref.read_bytes()

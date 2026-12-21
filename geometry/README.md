@@ -34,6 +34,10 @@ Keep a local [furniture inventory](furniture.md) and inspect the original images
 | `near` | Set the clipping distance along the optical axis in meters. For a plan, point an orthographic camera straight down and clip through the ceiling. |
 | `up` | Set which direction points to the top of the image. Use this to rotate a plan. |
 
+### Optional geometry refinement
+
+When overlapping views constrain the same estimated wall or height, [fit those dimensions and cameras together](refinement.md). You can also cross-check conflicting marks and estimate distance uncertainty. Keep the original project for comparison. For a requested furniture evaluation, [check each primary part](furniture.md#check-individual-parts) independently.
+
 ### Export the GLB
 
 ```bash

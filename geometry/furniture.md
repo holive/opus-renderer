@@ -76,6 +76,18 @@ Use one or more exact counts per item. Patterns use shell wildcards and match me
 
 Use optional `sections` for cuts where a bounding box alone would miss a modeling error. The tool traces into the named mesh from its minimum (-) or maximum (+) bounding face. Sample coordinates are fractions along the two remaining axes in XYZ order. Above, the first ray must find a recess near the top left. The second must find the uncut face beyond the stop. A missing intersection fails. Pick the millimeter interval to test the modeled construction. Only claim a measured depth when the source establishes it.
 
+### Check individual parts
+
+For an individual evaluation, add `--per-part` to the final `fidelity.py` command below. The default checks one or more independent landmarks per primary group. Individual mode requires a reserved point on **each** matched primary mesh. In the example above, drawers 2 and 3 remain `unverified` until each has its own point. Counts, section rays, declared dimensions and calibration pixels cannot establish position. Record all pixels used to fit the camera or model in the active project's `calibration_pixels` before rendering the review.
+
+The report lists `parts` by name, `unmeasured_parts` without independent landmarks and `missing_count` per pattern. A missing part or failed check gives `failed`. A wildcard alone cannot identify which name is missing. A `measured` result covers only the listed checks. One projected point can leave depth, orientation and most of the shape unconstrained. Check additional extremes and views where possible.
+
+Optionally add `provenance` to an item to record the source and uncertainty of a dimension along a world axis. Use exact part names and include only documented axes. Choose `measured`, `estimated` or `guessed`, explain the basis and give a nonnegative uncertainty in millimeters. Individual mode reports these declarations separately. It never infers them from a passing check.
+
+```json
+{"provenance":{"unit_drawer_1":{"x":{"source":"estimated","basis":"Scaled from adjacent 600 mm opening","uncertainty_mm":8}}}}
+```
+
 ### Fit and measure during modeling
 
 Run these commands from the repository root as needed. Skip measurement if no intersections can be located.
@@ -91,6 +103,8 @@ python3 geometry/measure.py "$P" "$R/points.json" --px 3
 ```
 
 If you fitted cameras, use `"$P"` in place of `projects/room/project.json` in the [GLB export](README.md#export-the-glb) to keep the fitted poses.
+
+See [optional multi-view refinement](refinement.md) for uncertain dimensions, inconsistent observations or distance uncertainty.
 
 ### Calibrate the camera
 
@@ -127,7 +141,7 @@ python3 geometry/review.py "$P" --out "$R/r02"
 python3 geometry/fidelity.py "$P" "$R/r02"
 ```
 
-Run a fresh review with the current tool. It saves evidence.json to detect changed images, camera assignments, comparisons, glass selection or GLB. The last command writes local triptychs and report.json under r02/fidelity. Exit 0 means the listed checks passed. Exit 1 indicates discrepancies or missing evidence. Exit 2 indicates invalid input. Keep all failures in the delivery. Do not drop an item or widen a tolerance to turn a failure into a pass.
+Run a fresh review with the current tool. It saves evidence.json to detect changes to images, camera assignments, calibration pixels, comparisons, glass selection or GLB. Only group mode accepts older reviews that lack a calibration record. The last command writes local triptychs and report.json under r02/fidelity. Exit 0 means the listed checks passed. Exit 1 indicates discrepancies or insufficient landmark coverage. Exit 2 indicates invalid input or stale evidence. Keep all failures in the delivery. Do not drop an item or widen a tolerance to turn a failure into a pass.
 
 ### Review corrections
 

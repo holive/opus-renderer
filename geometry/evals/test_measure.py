@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image
 
 from bob_review import ROOT
-from measure import measure
+from measure import distances, measure
 
 
 FRONT, SIDE, PLAN = 'CAM_REF_01', 'CAM_REF_02', 'CAM_PLAN_01'
@@ -97,3 +97,128 @@ class MeasurementTests(unittest.TestCase):
                     self.assertAlmostEqual(view['max_error_px'], max(delta))
                 if not error:
                     np.testing.assert_allclose(result['xyz'], XYZ)
+
+
+class RobustMeasurementTests(unittest.TestCase):
+    def test_noise_scaling_and_oblique_plane(self):
+        plain = measure(CAMERAS, SIZES, PIXELS)
+        self.assertEqual(set(plain), {'xyz', 'views'})
+        clean = measure(CAMERAS, SIZES, PIXELS, robust=True)
+        self.assertEqual(clean['status'], 'ok')
+        np.testing.assert_allclose(clean['xyz'], XYZ, atol=1e-12)
+        self.assertTrue(np.all(np.array(clean['sigma_mm']) > 0))
+        other = measure(CAMERAS, SIZES, PIXELS, robust=True, pixel_sigma=4)
+        np.testing.assert_allclose(other['sigma_mm'], np.multiply(2, clean['sigma_mm']))
+        # Independent finite differences of the exact plane intersection.
+        plane = [1, 2, -1, .5]
+        result = measure(CAMERAS, SIZES, {FRONT: PIXELS[FRONT]}, plane, robust=True)
+        self.assertEqual(result['status'], 'plane')
+        np.testing.assert_allclose(result['xyz'], XYZ)
+
+        def exact(offset):
+            return np.array(measure(CAMERAS, SIZES, {FRONT: PIXELS[FRONT]+offset}, plane)['xyz'])
+
+        gain = np.stack([(exact(d)-exact(-d))/.002 for d in .001*np.eye(2)], axis=1)
+        np.testing.assert_allclose(result['covariance_mm2'], 4e6*gain@gain.T, atol=1e-8)
+
+    def test_four_views_with_bad_mark_and_small_noise(self):
+        # Fourth camera faces -Y. Its 800 px lens sees the point at 2.5 m.
+        cameras = dict(CAMERAS, back=dict(eye=[0, 3, .5], target=[0, 0, .5], lens=36))
+        sizes = dict(SIZES, back=(800, 600))
+        marks = {FRONT: [441, 204], PLAN: [339, 466], 'back': [320, 219]}
+        clean = measure(cameras, sizes, marks, robust=True)
+        for bad in ([570, 125], [970, 650]):
+            result = measure(cameras, sizes, {SIDE: bad, **marks}, robust=True)
+            self.assertEqual(result['status'], 'rejected')
+            self.assertEqual(result['rejected'], [SIDE])
+            np.testing.assert_allclose(result['xyz'], XYZ, atol=.005)
+            np.testing.assert_allclose(result['xyz'], clean['xyz'])
+            np.testing.assert_allclose(result['sigma_mm'], clean['sigma_mm'])
+            self.assertEqual(set(result['views']), set(cameras))
+            self.assertFalse(result['views'][SIDE]['inlier'])
+            self.assertGreater(result['views'][SIDE]['max_error_px'], 100)
+            for name in marks:
+                self.assertTrue(result['views'][name]['inlier'])
+                self.assertLess(result['views'][name]['max_error_px'], 2)
+
+    def test_clipped_observation_cannot_vote(self):
+        cameras = {**CAMERAS, PLAN: dict(CAMERAS[PLAN], near=2.5)}
+        result = measure(cameras, SIZES, PIXELS, robust=True)
+        self.assertEqual(result['rejected'], [PLAN])
+        self.assertFalse(result['views'][PLAN]['visible'])
+        np.testing.assert_allclose(result['xyz'], XYZ)
+
+    def test_propagate_off_diagonal_covariance(self):
+        a = measure(CAMERAS, SIZES, PIXELS, robust=True)
+        b = measure(CAMERAS, SIZES, {PLAN: [390, 516]}, [0, 0, 1, .75], robust=True)
+        # Segment direction (1,1,0) / sqrt(2). The plan contributes 100 mm².
+        cov = np.array(a['covariance_mm2'])
+        expected = (cov[0, 0] + cov[1, 1] + 2*cov[0, 1])/2 + 100
+        segment = distances({'a': a, 'b': b}, {'diag': ['a', 'b']})['diag']
+        self.assertAlmostEqual(segment['sigma_mm'], np.sqrt(expected))
+        self.assertAlmostEqual(segment['mm'], np.sqrt(2)*250)
+
+    def test_ambiguity_and_two_view_limits(self):
+        pair = {FRONT: PIXELS[FRONT], SIDE: PIXELS[SIDE]}
+        clean = measure(CAMERAS, SIZES, pair, robust=True)
+        self.assertEqual(clean['status'], 'two_view')
+        # One vertical mismatch. The plan cannot distinguish two heights.
+        for pixels in (pair, PIXELS):
+            result = measure(CAMERAS, SIZES, {**pixels, SIDE: [750, 260]}, robust=True)
+            self.assertEqual(result['status'], 'ambiguous')
+            self.assertEqual(set(result['views']), set(pixels))
+            self.assertEqual(result['rejected'], [])
+            self.assertTrue(all(v['inlier'] is None for v in result['views'].values()))
+            output = distances({'a': clean, 'b': result}, {'length': ['a', 'b']})
+            self.assertEqual(output['length'], dict(mm=None, sigma_mm=None))
+
+    def test_invalid_inputs_and_weak_baseline(self):
+        for sigma in [0, -1, np.inf, np.nan, True, None, 'bad']:
+            with self.assertRaises(ValueError):
+                measure(CAMERAS, SIZES, PIXELS, robust=True, pixel_sigma=sigma)
+        for marks in [{}, {FRONT: [1, 4]}, {**PIXELS, PLAN: [1, np.nan]}]:
+            with self.assertRaises(ValueError):
+                measure(CAMERAS, SIZES, marks, robust=True)
+        for pairs in [{}, [], {'d': 'ab'}, {'d': ['a', 'b']}, {'d': ['a', 'a']}]:
+            with self.assertRaises(ValueError):
+                distances({'a': {}}, pairs)
+        for shift in (0, .001):
+            cameras = {FRONT: CAMERAS[FRONT], SIDE: dict(CAMERAS[FRONT], eye=[shift, -2, .5])}
+            with self.assertRaisesRegex(ValueError, 'Degenerate'):
+                measure(cameras, dict.fromkeys(cameras, SIZES[FRONT]),
+                        dict.fromkeys(cameras, [360, 284]), robust=True)
+        with self.assertRaisesRegex(ValueError, 'clipped'):
+            measure(CAMERAS, SIZES, {FRONT: [360, 284]}, [0, 1, 0, -3], robust=True)
+
+    def test_cli_distance_and_all_view_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            refs = []
+            for name, size in SIZES.items():
+                path = folder / (name+'.png')
+                Image.new('RGB', size).save(path)
+                refs.append(dict(camera=name, file=path.name, type='plan' if name == PLAN else 'view'))
+            job = dict(scene='Synthetic', detail='Joint', pipe='future.pipe', cameras=CAMERAS, references=refs)
+            (folder/'project.json').write_text(json.dumps(job))
+            (folder/'pairs.json').write_text(json.dumps({'width': ['a', 'b']}))
+            points = {k: dict(pixels={PLAN: [340, v]}, plane=[0, 0, 1, .75])
+                      for k, v in [('a', 466), ('b', 416)]}
+            args = [sys.executable, ROOT/'measure.py', 'project.json', 'points.json', '--px', '100',
+                    '--distances', 'pairs.json', '--pixel-sigma', '1']
+            (folder/'points.json').write_text(json.dumps(points))
+            run = subprocess.run(args, cwd=folder, capture_output=True, text=True)
+            self.assertEqual(run.returncode, 2)
+            for code in (0, 1):
+                if code:
+                    points['bad'] = dict(pixels={**PIXELS, SIDE: [790, 260]})
+                (folder/'points.json').write_text(json.dumps(points))
+                run = subprocess.run(args+['--robust'], cwd=folder, capture_output=True, text=True)
+                self.assertEqual(run.returncode, code, run.stderr)
+                result = json.loads(run.stdout)
+                # Orthographic plan has 5 mm per pixel on X and Y.
+                np.testing.assert_allclose(result['points']['a']['sigma_mm'], [5, 5, 0])
+                self.assertAlmostEqual(result['distances']['width']['mm'], 250)
+                self.assertAlmostEqual(result['distances']['width']['sigma_mm'], np.sqrt(50))
+                if code:
+                    self.assertFalse(result['points']['bad']['within_tolerance'])
+                    self.assertEqual(result['points']['bad']['rejected'], [SIDE])

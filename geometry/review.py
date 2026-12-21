@@ -73,6 +73,7 @@ def intake(source):
         if 'frame' in data or 'glass_materials' in data:
             raise ValueError('Bob projects require a static pose and glass panes listed by part name.')
         return dict(**common, pipe=str((source.parent / data['pipe']).resolve()),
+                    calibration_pixels=data.get('calibration_pixels', {}),
                     cameras=data['cameras'], glass_materials=data.get('glass_parts', []))
     return dict(**common, blend=str((source.parent / data['blend']).resolve()),
                 camera_aliases=data.get('camera_aliases', {}),
@@ -87,8 +88,11 @@ def evidence(job, folder):
     refs = {r['key']: dict(camera=r['camera'], source=digest(r['path']),
                            comparison=digest(folder/('comparison_'+r['key']+'.png')))
             for r in job['views'] + job['plans']}
-    return dict(references=refs, glb=digest(folder/'scene.glb'),
-                glass_parts=sorted(job['glass_materials']))
+    result = dict(references=refs, glb=digest(folder/'scene.glb'),
+                  glass_parts=sorted(job['glass_materials']))
+    if 'pipe' in job:
+        result['calibration_pixels'] = job.get('calibration_pixels', {})
+    return result
 
 
 def run(*args, **kwargs):

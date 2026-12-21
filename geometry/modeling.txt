@@ -30,9 +30,9 @@ For plans, use CAM_PLAN_01, CAM_PLAN_02 and so on. Look straight down with an or
 
 Block out the walls, openings, floor, ceiling and cabinet volumes. Check the projected landmarks against each reference before adding details. If the whole room looks off in one view, check its camera and crop. If a cabinet looks too wide from several angles, check its dimensions. Keep calibrated cameras fixed as you refine the model. Recheck landmarks after recalibration.
 
-For perspective views with enough independent anchors, run geometry/calibrate.py before refining furniture. Keep a copy of the starting cameras and use the fitted project file for measurements and export. Reproject the same landmarks to isolate framing changes. Lock one camera per view for every piece. Only reopen calibration for a consistent scene-wide error, then repeat all checks on that view.
+For perspective views with enough independent anchors, run geometry/calibrate.py before refining furniture. If several views share uncertain wall positions or heights, consider --joint as described in geometry/refinement.md. Keep surveyed coordinates fixed and test the result with separate observations. Keep a copy of the starting cameras and use the fitted project file for measurements and export. Reproject the same landmarks to isolate framing changes. Lock one camera per view for every piece. Only reopen calibration for a consistent scene-wide error, then repeat all checks on that view.
 
-With known cameras, keep their supplied poses and skip fitting. Before detailing furniture, trace edges and mark their intersections in the calibrated views. Use geometry/measure.py to recover shared dimensions from well-constrained intersections. Read its output directly. Reserve separate observations in other views for review.
+With known cameras, keep their supplied poses and skip fitting. Before detailing furniture, trace edges and mark their intersections in the calibrated views. Use geometry/measure.py to recover shared dimensions from well-constrained intersections. Read its output directly. For conflicting observations in three or more views, --robust can identify marks to inspect. Recheck them against the originals. Reserve separate observations in other views for review.
 
 4. Model what a different angle will reveal
 
