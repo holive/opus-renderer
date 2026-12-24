@@ -1,33 +1,31 @@
 # Change the camera angle without changing the room
 
-A client asks to see the kitchen from the doorway. Ask ChatGPT for a new image and a drawer might disappear or the sink might move.
+You have one photo of a kitchen. What would it look like from the left?
 
-With this workflow, ChatGPT builds **one editable 3D model from your photo**. Check it against the original, then move the camera in your browser. If the client wants a wider shelf, edit it once and render every saved view again.
+This project helps you build a simple 3D model and move the camera. Then you give ChatGPT two images. **The original photo shows what the room looks like. The gray 3D view shows where to put the camera.**
 
-## One kitchen, two views
+| 1. Original photo | 2. New angle in 3D | 3. ChatGPT result |
+| --- | --- | --- |
+| [![Kitchen seen straight on, with the fridge partly cropped](https://assets.rentsync.com/bleury1124_serra/panels/building-images/files/768/1727368042987_826_gorini_BB.jpg)](https://assets.rentsync.com/bleury1124_serra/panels/building-images/files/768/1727368042987_826_gorini_BB.jpg) | [![Gray model seen from the left, with the full fridge visible](docs/clay-left.png)](docs/clay-left.png) | [![AI-generated view from the left with stainless steel appliances and the basket beside the oven](docs/kitchen-left.png)](docs/kitchen-left.png) |
 
-ChatGPT built this model from [one photo](https://assets.rentsync.com/bleury1124_serra/panels/building-images/files/768/1727368042987_826_gorini_BB.jpg). The second view shows the depth of the shelf beside the oven.
+## 1. Start with your photo
 
-| Original camera angle | From the left |
-| --- | --- |
-| [![Clay view with the refrigerator partly out of frame](docs/clay-reference.png)](docs/clay-reference.png) | [![The same kitchen from the left, showing the full refrigerator and cabinet depth](docs/clay-left.png)](docs/clay-left.png) |
-
-The fridge is partly out of frame. Its width is an estimate. Verify measurements on site.
-
-## Try it with your photo
-
-Give ChatGPT this repository, the [required tools](geometry/README.md#install-bob) and a room photo.
+Choose a photo that shows as much of the room as possible. Keep it for the last step. Give ChatGPT the photo and access to this repository in a workspace with the [required tools](geometry/README.md#install-bob). Ask it to build the model.
 
 > Read AGENTS.md and the modeling guide. Rebuild this room in 3D with Bob. Match the camera to the photo and return only scene.glb.
 
-ChatGPT keeps the editable model and project files locally. Ask for the source files if you want to edit them yourself, or request a [full clay review](docs/guide.md#check-the-reconstruction) for a four-view board and photo overlays.
+## 2. Pick your angle
 
-## Generate a new image
+Open `scene.glb`, your 3D model, in [Scout](scout/README.md#public-viewer). Compare the [starting view](docs/clay-reference.png) with your photo. If something is missing, ask ChatGPT to fix the model first.
 
-Open the GLB in [Scout](scout/README.md#public-viewer). Frame your shot (9:16 for portrait) and save a clay render. Send it to ChatGPT with the original photo.
+Move the camera until you like the shot. Save the gray preview, called a **clay render**. For another angle, move the camera again in the same model.
 
-> Make a realistic image of this kitchen. Match the clay view’s layout and camera angle. Use the photo’s materials and lighting. Keep every door and drawer in place. Change only the upper cabinets to light oak.
+## 3. Give ChatGPT both images
 
-ChatGPT may still change details. For exact geometry, [render the model directly in V2](geometry/README.md#render-with-v2).
+Attach **your original photo first** and **the clay render second**. Here’s the prompt used for the kitchen above. Replace the fridge and basket with details you want to keep in your room.
 
-[Technical guide](docs/guide.md) · [Check the reconstruction](docs/guide.md#check-the-reconstruction) · [Lighting and quality](geometry/README.md#lighting-and-quality)
+> Create a realistic photo of this kitchen from the angle in image 2. Use image 1 for the colors, materials, lighting and objects. Follow image 2 exactly for the framing, perspective and position of every cabinet, drawer and appliance. Keep the full fridge on the left and the basket on the open shelf beside the oven. Keep the same design. Return one landscape image, 4:3.
+
+Check the result against both images. ChatGPT can shift the framing or change small details. Anything hidden in the photo, like the full width of this fridge, is an estimate. Verify measurements on site.
+
+[Technical guide](docs/guide.md) · [Check the reconstruction](docs/guide.md#check-the-reconstruction) · [Render the model directly in V2](geometry/README.md#render-with-v2) · [Lighting and quality](geometry/README.md#lighting-and-quality)
