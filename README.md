@@ -1,8 +1,14 @@
 # Change the camera angle without changing the room
 
-You have one photo of a kitchen. What would it look like from the left?
+## Why use a 3D model?
 
-This project helps you build a simple 3D model and move the camera. Then you give ChatGPT two images. **The original photo shows what the room looks like. The gray 3D view shows where to put the camera.**
+Imagine moving the camera from the doorway to the far side of a kitchen island. Which cabinets should the island hide? How much of the space between the island and the stove should you see? An image generator can make a convincing picture and still get both wrong.
+
+**You can check and fix the layout before generating the final image.** If the island is too deep, adjust it once in the 3D model. Every new angle then uses that same correction, leaving less for the image generator to guess.
+
+## A simple example
+
+Here’s the same kitchen viewed from the left. The original photo guides the colors, materials and lighting. The gray 3D view guides the camera angle and layout.
 
 | 1. Original photo | 2. New angle in 3D | 3. ChatGPT result |
 | --- | --- | --- |
