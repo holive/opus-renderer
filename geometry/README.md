@@ -109,6 +109,12 @@ Without `--materials`, V2 estimates finishes from Bob's color, metallic, roughne
 
 Rules match GLB part names and accept `*` and `?` wildcards. The last matching rule wins. If a rule matches nothing, the render stops. Use `#RRGGBB` colors and a specular value from 0 to 1. Available finishes are `plain`, `wall`, `wood`, `wood_horizontal`, `stone`, `tile`, `reeded`, `glass`, `light`, `metal`, `sky` and `floor`. The [demo palette](demo/finishes.json) covers all 2,097 kitchen parts.
 
+### Estimate a Promob camera (experimental)
+
+[Promob input analysis](promob.md) locates the 3D viewport, reads module
+dimensions and checks rear corners before exporting an optional V2 Scout camera.
+For clean renders it can check image overlap independently.
+
 ### Match finishes after modeling (experimental)
 
 Start with a Bob GLB whose reference cameras already match the upright inputs.
