@@ -194,7 +194,7 @@ def validate_daylight(daylight):
 def render(args):
     validate_daylight(args.daylight)
     panorama = getattr(args, 'panorama', False)
-    size = args.size if args.size is not None else (8192 if panorama else 1920)
+    size = args.size if args.size is not None else (4096 if panorama else 1920)
     bounded(size, 64, 8192 if panorama else 4096)
     if panorama and size % 2:
         raise ValueError('Panorama width must be even')
@@ -261,7 +261,7 @@ def main():
     parser.add_argument('--panorama',action='store_true',
                         help='Level 360° equirectangular views from perspective cameras only')
     parser.add_argument('--size',type=int,
-                        help='Long edge 64–4096 (default 1920), or even panorama width 64–8192 (default 8192)')
+                        help='Long edge 64–4096 (default 1920), or even panorama width 64–8192 (default 4096)')
     parser.add_argument('--samples',type=int,default=14,help='Maximum hemisphere samples, 1–128')
     parser.add_argument('--quality', choices=['studio','realistic'], default='realistic')
     parser.add_argument('--daylight', type=float, nargs=3, default=[.72,-.49,.24],

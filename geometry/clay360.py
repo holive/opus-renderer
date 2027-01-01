@@ -1,4 +1,4 @@
-"""Render an 8K equirectangular panorama with the native Bob clay pass.
+"""Render a 4K equirectangular panorama with the native Bob clay pass.
 
 python3 geometry/clay360.py scene.glb room.webp --camera CAM_REF_01
 python3 geometry/clay360.py scene.glb room.jpg --position 0 -3 1.55 --yaw 90
@@ -46,7 +46,7 @@ def panorama(doc, name=None, position=None, yaw=None):
     return params, EQUIRECTANGULAR
 
 
-def export(meshes, view, output, width=8192):
+def export(meshes, view, output, width=4096):
     if not 64 <= width <= 8192 or width % 2:
         raise ValueError('Width must be even and between 64 and 8192')
     fmt = {'.webp': 'WEBP', '.jpg': 'JPEG', '.jpeg': 'JPEG', '.png': 'PNG'}.get(output.suffix.lower())
@@ -70,7 +70,7 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('source', type=Path, help='GLB from geometry/export_glb.py')
     cli.add_argument('output', type=Path, help='WebP or JPEG at quality 90, or PNG')
-    cli.add_argument('--width', type=int, default=8192)
+    cli.add_argument('--width', type=int, default=4096, help='Even width 64–8192 (default 4096)')
     cli.add_argument('--camera', help='Embedded perspective camera, default first')
     cli.add_argument('--position', type=float, nargs=3, help='Override eye in metres, Z up')
     cli.add_argument('--yaw', type=float, help='Degrees clockwise from +Y')

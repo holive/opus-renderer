@@ -153,8 +153,9 @@ to vertical wood with a warning for ambiguous grain. Override it on oblique
 surfaces. Material class and specular response are user-specified.
 
 Use an interior perspective shot for a panorama. V2 keeps the eye and heading,
-levels the horizon and renders 8192 × 4096 by default. Use an even `--size`
+levels the horizon and renders 4096 × 2048 by default. Use an even `--size`
 for smaller previews. Without `--shot` V2 processes every perspective view.
+For 8K, explicitly pass `--size 8192` to V2 or `--width 8192` to `clay360.py`.
 Keep the original GLB and use a matching Scout export to change the camera.
 
 ```bash
