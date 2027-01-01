@@ -426,6 +426,22 @@ V shade(Ray r,float ao,int depth=0){
 #endif
 struct Pixel{V n;float z,a;int id;};
 int W,H,ns;V eye,F,X,Y;
+
+// Only the panorama joins the first and last columns of each scanline.
+static inline bool panorama(){
+#ifdef RENDER_BOB
+ return view.spherical();
+#else
+ return false;
+#endif
+}
+static inline int horizontal(int i,int x,int dx){
+ if(panorama()){
+  if(x+dx<0)return i+dx+W;
+  if(x+dx>=W)return i+dx-W;
+ }
+ return i+dx;
+}
 V dir(float x,float y){return (F+X*(x-W*.5f)+Y*(H*.5f-y)).unit();}
 float ambient(V p,V n,U seed){
  V a=n.cross(abs(n.z)>.9f?V{1,0,0}:up).unit(),b=n.cross(a);
@@ -488,14 +504,14 @@ static void refineLight(const vector<Pixel>& buf,vector<V>& light,vector<V>& scr
   if(k==6||k==7||k==8||k==10||k==11)continue;
   eligible++;
   bool vary=false;
-  for(int j:{i-W,i+W,i-1,i+1}){
+  int x=i%W,y=i/W;
+  for(int j:{i-W,i+W,horizontal(i,x,-1),horizontal(i,x,1)}){
    if(j<0||j>=W*H)continue;
    if(buf[j].id!=p.id||buf[j].n.dot(p.n)<.97f||(light[i]-light[j]).len2()>.14f){
     vary=true;break;
    }
   }
   if(!vary)continue;
-  int x=i%W,y=i/W;
   Ray r=primary(x+.5f,y+.5f);
   V extra=daylightIrradiance(r.o+r.d*p.z,p.n,i+972173u,ns-pilot);
   scratch[i]=mix(light[i],extra,float(ns-pilot)/ns);
@@ -516,8 +532,10 @@ static void filterLight(const vector<Pixel>& buf,vector<V>& light,vector<V>& scr
    int i=y*W+x,coord=stride==1?x:y,len=stride==1?W:H;
    const Pixel& p=buf[i];
    RGBW acc={};
-   for(int s=max(-rad,-coord);s<=min(rad,len-coord-1);s++){
-    int k=i+stride*s;
+   bool wrap=panorama()&&stride==1;
+   int lo=wrap ? -rad : max(-rad,-coord),hi=wrap ? rad : min(rad,len-coord-1);
+   for(int s=lo;s<=hi;s++){
+    int k=wrap ? horizontal(i,x,s) : i+stride*s;
     const Pixel& q=buf[k];
     float diff=abs(q.z-p.z)/(.006f+p.z*.0049f);
     float weight=sat((q.n.dot(p.n)-.72f)*3.572f)/(1+.12f*s*s+diff*diff);
@@ -541,7 +559,10 @@ void frame(int f,const char* path){
  auto shot=cam[f];
  eye=shot.pos;F=(shot.aim-eye).unit();X=F.cross(up).unit();Y=X.cross(F).unit();F=F*(H*shot.lens/36);
 #endif
- int size=W*H;vector<Pixel> buf(size);vector<float> tmp(size);vector<V> col(size);
+ int size=W*H;
+ vector<V> col(size);
+ { // Release geometry and lighting buffers before allocating the 8K bloom pass.
+ vector<Pixel> buf(size);vector<float> tmp;
  #pragma omp parallel for schedule(dynamic,4)
  for(int y=0;y<H;y++)for(int x=0;x<W;x++){
   int i=y*W+x;
@@ -568,13 +589,16 @@ void frame(int f,const char* path){
   filterLight(buf,irradiance,col);
  }else
 #endif
+ {
+ tmp.resize(size);
  for(int j=0;j<4;j++){
   int stride=(j&1)?W:1,rad=j<2?3:5;
   #pragma omp parallel for
   for(int y=0;y<H;y++)for(int x=0;x<W;x++){
    int i=y*W+x;auto &p=buf[i];float sum=0,w=0;int step=1;
    for(int s=-rad;s<=rad;s+=step){
-    int k=i+stride*s;if(k<0||k>=size)continue;
+    int k=stride==1 ? horizontal(i,x,s) : i+stride*s;
+    if(k<0||k>=size)continue;
     auto &q=buf[k];float diff=abs(q.z-p.z)/(.006f+p.z*.0049f);
     float weight=sat((q.n.dot(p.n)-.72f)*3.572f)/(1+.12f*s*s+diff*diff);
     sum+=weight*((j&1)?tmp[k]:q.a);w+=weight;
@@ -583,11 +607,13 @@ void frame(int f,const char* path){
    if(j&1)p.a=v;else tmp[i]=v;
   }
  }
+ }
  #pragma omp parallel for schedule(dynamic,4)
  for(int y=0;y<H;y++)for(int x=0;x<W;x++){
   int i=y*W+x;auto &p=buf[i];
   auto edge=[&](int k){return k>=0&&k<size&&(buf[k].id!=p.id||fabsf(buf[k].z-p.z)>.017f||buf[k].n.dot(p.n)<.978f);};
-  bool aa=(p.id>=0&&(mats[p.id].tex==6||mats[p.id].tex==7||mats[p.id].tex==5||mats[p.id].tex==4))||edge(i-1)||edge(i+1)||edge(i-W)||edge(i+W);
+  bool aa=(p.id>=0&&(mats[p.id].tex==6||mats[p.id].tex==7||mats[p.id].tex==5||mats[p.id].tex==4))
+          ||edge(horizontal(i,x,-1))||edge(horizontal(i,x,1))||edge(i-W)||edge(i+W);
   int samples=aa?4:1;V c={};
   for(int j=0;j<samples;j++){
 #ifdef RENDER_BOB
@@ -606,7 +632,13 @@ void frame(int f,const char* path){
   }
   col[i]=c/float(samples);
  }
- vector<V> glow(size),scratch(size);vector<unsigned char> out(size*3);
+ }
+ vector<V> glow(size),scratch;
+#ifdef RENDER_BOB
+ scratch.swap(irradiance);
+#endif
+ scratch.resize(size);
+ vector<unsigned char> out(size*3);
  #pragma omp parallel for
  for(int i=0;i<size;i++)glow[i]=col[i]*sat((col[i].x-1.025f)*.9f);
  for(int j=0;j<4;j++){
@@ -615,6 +647,14 @@ void frame(int f,const char* path){
   for(int l=0;l<(v?W:H);l++){
    int init=v?l:l*W,len=v?H:W,stride=v?W:1;
    V sum={};
+   if(panorama()&&!v){
+    for(int a=-r;a<=r;a++)sum=sum+glow[horizontal(init,0,a)];
+    for(int a=0;a<len;a++){
+     scratch[init+a]=sum/(2*r+1.f);
+     sum=sum-glow[horizontal(init+a,a,-r)]+glow[horizontal(init+a,a,r+1)];
+    }
+    continue;
+   }
    for(int a=-r;a<len;a++){
     if(a+r<len)sum=sum+glow[init+(a+r)*stride];
     if(a>r)sum=sum-glow[init+(a-r-1)*stride];
@@ -625,10 +665,11 @@ void frame(int f,const char* path){
  }
  #pragma omp parallel for
  for(int i=0;i<size;i++){
-  int x=i%W,y=i/W;float v=1-.107f*(sq(2.f*x/W-1)+sq(2.f*y/H-1));
+  int x=i%W,y=i/W;
+  float v=panorama() ? 1.f : 1-.107f*(sq(2.f*x/W-1)+sq(2.f*y/H-1));
   V c=(col[i]+glow[i]*.141f)*v;
-  if(x>0&&y>0&&x<W-1&&y<H-1){
-    V surround=(col[i-W]+col[i+W]+col[i+1]+col[i-1])*.25f;
+  if(y>0&&y<H-1&&(panorama()||(x>0&&x<W-1))){
+    V surround=(col[i-W]+col[i+W]+col[horizontal(i,x,1)]+col[horizontal(i,x,-1)])*.25f;
     float l=col[i].x;float dif=fabsf(l-surround.x);
     c=mix(c,surround*v,.145f+.139f*sm(dif*3.7f));
   }
@@ -649,11 +690,14 @@ extern "C" void rtcReleaseDevice(P);
 // The local Scout process supplies a sample budget after each view.
 int main(int argc,char** argv){
  bool serve=argc>1&&string(argv[1])=="--serve";
- if(argc!=(serve?5:7))return 2;
+ bool partIds=argc==2&&string(argv[1])=="--part-ids";
+ if(!partIds&&argc!=(serve?5:7))return 2;
+ if(!partIds){
  realistic=serve||string(argv[2])=="realistic";
  if(!serve){ns=atoi(argv[1]);adaptive=atoi(argv[6])!=0;}
  int offset=serve?2:3;
  daylightX=atof(argv[offset]);daylightY=atof(argv[offset+1]);daylightZ=atof(argv[offset+2]);
+ }else ns=1;
  load();device=rtcNewDevice("threads=8");
  if(!device)return 3;
  static_assert(sizeof(BobView)==76);
@@ -664,7 +708,20 @@ int main(int argc,char** argv){
   if(serve&&fread(&ns,sizeof ns,1,stdin)!=1)return 2;
   if(ns<1||ns>128)return 2;
   W=view.width;H=view.height;
-  if(W<1||W>4096||H<1||H>4096)return 4;
+  if(view.projection<0||view.projection>2||W<1||H<1||H>4096||
+     (panorama() ? (W<64||W!=2*H) : W>4096))return 4;
+  if(partIds){
+   // Background is zero. V2 cache material i belongs to the i-th mesh.
+   vector<int> labels(W*H);
+   #pragma omp parallel for
+   for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+    Ray r=primary(x+.5f,y+.5f);
+    if(r.geom!=~0u)labels[y*W+x]=1+ids[r.prim];
+   }
+   if(fwrite(labels.data(),sizeof(int),labels.size(),stdout)!=labels.size())return 6;
+   index++;
+   continue;
+  }
   auto name=to_string(++index)+".ppm";
   frame(0,serve?nullptr:name.c_str());
  }

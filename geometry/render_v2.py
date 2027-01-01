@@ -13,7 +13,7 @@ import tempfile
 import numpy as np
 from PIL import Image
 
-from bob_review import camera, parse_glb, triangles
+from bob_review import EQUIRECTANGULAR, camera, parse_glb, triangles
 from native_build import build_native
 
 FINISH = dict(plain=0, wall=1, wood=2, wood_horizontal=3, stone=4, tile=5,
@@ -174,6 +174,16 @@ def dimensions(size, ratio):
     return math.floor(size*min(1, ratio) + .5), math.floor(size/max(1, ratio) + .5)
 
 
+def panorama_camera(params):
+    """Keep the eye and azimuth, level the horizon and discard lens shifts."""
+    x, y, z = params[:3]
+    dx, dy = params[9:11]
+    if math.hypot(dx, dy) < 1e-6:
+        raise ValueError('Panorama needs a camera with a horizontal heading')
+    level, _ = camera(dict(eye=(x, y, z), target=(x+dx, y+dy, z), lens=36))
+    return level, EQUIRECTANGULAR
+
+
 def validate_daylight(daylight):
     if (len(daylight) != 3 or not all(math.isfinite(x) and abs(x) <= 1e4 for x in daylight)
             or math.hypot(*daylight) < .0001):
@@ -183,6 +193,11 @@ def validate_daylight(daylight):
 
 def render(args):
     validate_daylight(args.daylight)
+    panorama = getattr(args, 'panorama', False)
+    size = args.size if args.size is not None else (8192 if panorama else 1920)
+    bounded(size, 64, 8192 if panorama else 4096)
+    if panorama and size % 2:
+        raise ValueError('Panorama width must be even')
     out = args.out.resolve()
     if out.exists() and (not out.is_dir() or any(out.iterdir())):
         raise ValueError('Choose a new or empty output directory')
@@ -198,8 +213,17 @@ def render(args):
             continue
         if not np.isfinite(params).all() or max(map(abs,params)) > 1e6:
             raise ValueError('Camera outside supported range')
-        w, h = dimensions(args.size, ratio)
-        stream.extend(struct.pack('<16f3i', *params, w,h,ortho))
+        if panorama and ortho:
+            if args.shot is not None:
+                raise ValueError('Choose a perspective camera for the panorama')
+            continue
+        if panorama:
+            params, projection = panorama_camera(params)
+            w, h = size, size//2
+        else:
+            projection = ortho
+            w, h = dimensions(size, ratio)
+        stream.extend(struct.pack('<16f3i', *params, w,h,projection))
         shots.append(dict(index=i, name=name, file=f'{i:03d}.png', width=w, height=h))
     if not shots:
         raise ValueError('Camera not found. Use a review GLB or matching Scout export.')
@@ -220,6 +244,8 @@ def render(args):
         manifest = dict(sceneId=scene_id, parts=len(doc['meshes']), triangles=count, shots=shots,
                         quality=args.quality, samples=args.samples, daylight=args.daylight,
                         adaptive=args.quality=='realistic' and not args.uniform and args.samples>=8)
+        if panorama:
+            manifest['projection'] = 'equirectangular'
         (staged/'manifest.json').write_text(json.dumps(manifest, indent=2, ensure_ascii=False)+'\n')
         staged.rename(out)
     print(out/'manifest.json')
@@ -232,7 +258,10 @@ def main():
     parser.add_argument('--scout',type=Path)
     parser.add_argument('--materials',type=Path)
     parser.add_argument('--shot',type=int,help='One-based shot index, default all')
-    parser.add_argument('--size',type=int,default=1920,help='Long edge in pixels, 64–4096')
+    parser.add_argument('--panorama',action='store_true',
+                        help='Level 360° equirectangular views from perspective cameras only')
+    parser.add_argument('--size',type=int,
+                        help='Long edge 64–4096 (default 1920), or even panorama width 64–8192 (default 8192)')
     parser.add_argument('--samples',type=int,default=14,help='Maximum hemisphere samples, 1–128')
     parser.add_argument('--quality', choices=['studio','realistic'], default='realistic')
     parser.add_argument('--daylight', type=float, nargs=3, default=[.72,-.49,.24],
@@ -240,7 +269,6 @@ def main():
     parser.add_argument('--uniform', action='store_true', help='Disable adaptive irradiance sampling')
     args=parser.parse_args()
     try:
-        bounded(args.size,64,4096)
         bounded(args.samples,1,128)
         render(args)
     except (ValueError, OSError, KeyError, IndexError, TypeError, ArithmeticError,
