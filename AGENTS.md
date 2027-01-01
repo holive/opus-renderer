@@ -19,9 +19,3 @@ To render materials, run `geometry/render_v2.py` on the approved `scene.glb` wit
 Render the kitchen film with V2 and the root `k.bin` cache. Keep the kitchen generator separate from new reconstructions.
 
 To choose camera angles, follow the [Scout guide](scout/README.md). Open a Bob GLB in Scout Web or build a standalone viewer from the correct Blender file. Import camera JSON into a new copy of the matching Blender scene.
-
-## Promob visual fallback
-
-When estimating cameras or matching surfaces from Promob inputs, run the [Promob importer](geometry/promob.md) first. If it writes `agent_request.json` and the report says `pending`, perform one visual review yourself using the original images. Follow the [visual review protocol](geometry/promob.md#visual-review) and save the observations under the local project. Rerun with the same ordered inputs and options, adding `--marks` and a new output directory. Do not ask the user to click points. Skip this pass if a configured agent already processed the request.
-
-Keep accepted cameras intact. Never invent hidden corners, physical sizes or correspondence checks. A surface match only covers its marked plane. When validation still fails, retain the review status and continue with the existing modeling workflow. Ask for another angle only if a missing observation blocks the requested result.

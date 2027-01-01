@@ -109,11 +109,24 @@ Without `--materials`, V2 estimates finishes from Bob's color, metallic, roughne
 
 Rules match GLB part names and accept `*` and `?` wildcards. The last matching rule wins. If a rule matches nothing, the render stops. Use `#RRGGBB` colors and a specular value from 0 to 1. Available finishes are `plain`, `wall`, `wood`, `wood_horizontal`, `stone`, `tile`, `reeded`, `glass`, `light`, `metal`, `sky` and `floor`. The [demo palette](demo/finishes.json) covers all 2,097 kitchen parts.
 
-### Estimate a Promob camera (experimental)
+### Optional Promob screenshot preparation
 
-[Promob input analysis](promob.md) locates the 3D viewport, reads module
-dimensions and checks rear corners before exporting an optional V2 Scout camera.
-For clean renders it can check image overlap independently.
+For a full desktop screenshot, run this helper separately before modeling.
+
+```bash
+python3 geometry/promob_reference.py screenshot.png --out projects/room/reference01 --ocr
+```
+
+This writes a proposed crop to `viewport.png` and its original pixel bounds
+(left, top, right exclusive, bottom exclusive) to `reference.json` in a new
+directory. Omit `--ocr` to skip SciPy and Tesseract. With OCR enabled, review
+the panel and footer readings (width, height, depth in mm) independently.
+The footer may show catalog dimensions. Neither reading is applied automatically.
+
+Check the crop before using it. If the frame is unclear, use the original or
+crop it manually. Continue with the [normal modeling guide](modeling.txt)
+and match the cameras to the chosen images. Use the same images for sampling.
+This helper never changes the project, geometry or cameras.
 
 ### Match finishes after modeling (experimental)
 
@@ -165,6 +178,7 @@ For 8K, explicitly pass `--size 8192` to V2 or `--width 8192` to `clay360.py`.
 Keep the original GLB and use a matching Scout export to change the camera.
 
 ```bash
+python3 geometry/test_promob_reference.py
 python3 geometry/test_color_match.py
 python3 geometry/test_panorama_v2.py
 python3 geometry/test_clay360.py
