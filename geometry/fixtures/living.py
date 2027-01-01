@@ -1,6 +1,7 @@
-"""Temporary fit-out for fixtures/kitchen_reference.py. Run from repo root after
-generating Kitchen.blend in a scratch directory (substitute its actual path):
-blender -b Kitchen.blend --python-exit-code 1 -P geometry/fixtures/living.py -P geometry/clay360.py -- - furnished.png --camera Living --frame 192 --samples 32
+"""Legacy Blender staging fixture for kitchen_reference.py.
+
+This only adds furniture to the in-memory scene. The native panorama CLI
+uses a Bob scene.glb and runs independently of this historical demo.
 """
 import bmesh
 import bpy
