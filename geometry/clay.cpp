@@ -40,20 +40,31 @@ void read_exact(void* data, size_t bytes) {
 struct Camera {
     V eye, right, up, forward;
     float span, shiftX, shiftY, near;
-    U width, height, ortho;
+    U width, height, projection; // 0 perspective, 1 orthographic, 2 equirectangular
 };
 float shade(Handle scene, const Camera& c, float x, float y, U seed, V& surface) {
-    V offset=c.right*(x/c.width-.5f+c.shiftX)
-             + c.up*((.5f*c.height-y)/c.width+c.shiftY);
-    V eye=c.ortho ? c.eye+offset*c.span : c.eye;
-    // Forward component stays at 1 so clip planes are perpendicular to the optical axis.
-    V dir=c.ortho ? c.forward : c.forward+offset*c.span;
+    V eye=c.eye, dir, right=c.right, up=c.up;
+    if(c.projection==2) {
+        constexpr float pi=3.14159265358979323846f;
+        float lon=2*pi*(x/c.width-.5f), lat=pi*(.5f-y/c.height);
+        V horizontal=c.forward*std::cos(lon)+c.right*std::sin(lon);
+        dir=horizontal*std::cos(lat)+c.up*std::sin(lat);
+        // Curvature uses the local screen axes. Keep lighting fixed across the sphere.
+        right=c.right*std::cos(lon)-c.forward*std::sin(lon);
+        up=c.up*std::cos(lat)-horizontal*std::sin(lat);
+    } else {
+        V offset=c.right*(x/c.width-.5f+c.shiftX)
+                 + c.up*((.5f*c.height-y)/c.width+c.shiftY);
+        if(c.projection==1) eye=c.eye+offset*c.span;
+        // Keep the original planar clipping convention.
+        dir=c.projection==1 ? c.forward : c.forward+offset*c.span;
+    }
     Ray hit{eye,c.near,dir,0,500,~0u,0,0,{},0,0,0,~0u,{}};
     rtcIntersect1(scene,&hit,nullptr);
     if(hit.geom==~0u) return 246;
     V n=hit.normal.unit();
     if(n.dot(dir)>0) n=n*(-1);
-    surface=surface+V{n.dot(c.right), n.dot(c.up), hit.far}*.25f;
+    surface=surface+V{n.dot(right), n.dot(up), hit.far}*.25f;
     V p=eye+dir*hit.far;
     V t=n.cross(std::abs(n.z)<.9f ? V{0,0,1} : V{1,0,0}).unit();
     V b=n.cross(t);
@@ -93,7 +104,10 @@ int main() {
     Camera c;
     static_assert(sizeof(Camera)==76);
     while(fread(&c,sizeof c,1,stdin)==1) {
-        if(!c.width || !c.height || c.width>4096 || c.height>4096) return 2;
+        bool sphere=c.projection==2;
+        if(c.projection>2 || !c.width || !c.height || c.height>4096 ||
+           (sphere ? c.width!=2*c.height : c.width>4096)) return 2;
+        int width=int(c.width), border=sphere ? 0 : 1;
         std::vector<unsigned char> pixels(c.width*c.height);
         std::vector<V> normals(pixels.size());
         #pragma omp parallel for schedule(dynamic,4)
@@ -111,19 +125,21 @@ int main() {
         // Average nearby values on the same surface without blurring the joints.
         auto raw=pixels;
         #pragma omp parallel for
-        for(int y=1;y<int(c.height)-1;y++) for(int x=1;x<int(c.width)-1;x++) {
+        for(int y=1;y<int(c.height)-1;y++) for(int x=border;x<width-border;x++) {
             int i=y*c.width+x;
+            // The first and last columns are neighbours only on a panorama.
+            int left=x==0 ? width-1 : -1, right=x==width-1 ? 1-width : 1;
             int sum=0, weight=0;
-            for(int dy=-1;dy<=1;dy++) for(int dx=-1;dx<=1;dx++) {
-                int v=raw[i+dy*c.width+dx];
+            for(int dy=-1;dy<=1;dy++) for(int dx:{left,0,right}) {
+                int v=raw[i+dy*width+dx];
                 int w=std::max(0,20-std::abs(v-raw[i]));
                 sum+=w*v; weight+=w;
             }
             // Screen-space curvature highlights bevels. Separate front edges from recesses.
-            V dx=normals[i+1]-normals[i-1], dy=normals[i-c.width]-normals[i+c.width];
+            V dx=normals[i+right]-normals[i+left], dy=normals[i-c.width]-normals[i+c.width];
             float ridge=std::clamp(34*(dx.x+dy.y),-32.f,42.f);
             float gap=0;
-            for(int j:{1,-1,int(c.width),-int(c.width)})
+            for(int j:{right,left,width,-width})
                 gap+=std::clamp((normals[i+j].z-normals[i].z)*1200,-22.f,22.f);
             float tone=float(sum)/weight + ridge + std::clamp(gap,-26.f,26.f);
             pixels[i]=std::clamp(tone+.5f,0.f,255.f);

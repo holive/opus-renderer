@@ -109,6 +109,81 @@ Without `--materials`, V2 estimates finishes from Bob's color, metallic, roughne
 
 Rules match GLB part names and accept `*` and `?` wildcards. The last matching rule wins. If a rule matches nothing, the render stops. Use `#RRGGBB` colors and a specular value from 0 to 1. Available finishes are `plain`, `wall`, `wood`, `wood_horizontal`, `stone`, `tile`, `reeded`, `glass`, `light`, `metal`, `sky` and `floor`. The [demo palette](demo/finishes.json) covers all 2,097 kitchen parts.
 
+### Optional Promob screenshot preparation
+
+For a full desktop screenshot, run this helper separately before modeling.
+
+```bash
+python3 geometry/promob_reference.py screenshot.png --out projects/room/reference01 --ocr
+```
+
+This writes a proposed crop to `viewport.png` and its original pixel bounds
+(left, top, right exclusive, bottom exclusive) to `reference.json` in a new
+directory. Omit `--ocr` to skip SciPy and Tesseract. With OCR enabled, review
+the panel and footer readings (width, height, depth in mm) independently.
+The footer may show catalog dimensions. Neither reading is applied automatically.
+
+Check the crop before using it. If the frame is unclear, use the original or
+crop it manually. Continue with the [normal modeling guide](modeling.txt)
+and match the cameras to the chosen images. Use the same images for sampling.
+This helper never changes the project, geometry or cameras.
+
+### Match finishes after modeling (experimental)
+
+Start with a Bob GLB whose reference cameras already match the upright inputs.
+The clay pass stays neutral. V2 applies a separate palette to named meshes.
+This estimates displayed colors and generates procedural grain. It does not
+recover the original texture map, relight a photograph or identify a catalog SKU.
+
+Save a configuration beside the reference images. Pick a pattern per group
+of parts that actually share a finish. Use an exact name to distinguish parts.
+
+```json
+{
+  "views": {"CAM_REF_01": "front.png", "CAM_REF_02": "side.png"},
+  "objects": {
+    "Panel*": {"finish": "auto_wood"},
+    "Drawer*": {"finish": "plain"},
+    "Floor": {"finish": "wood_horizontal",
+              "samples": [{"image": "front.png", "box": [120, 500, 260, 580]}]}
+  }
+}
+```
+
+```bash
+python3 geometry/color_match.py projects/room/config.json --glb projects/room/scene.glb \
+  --out projects/room/finishes.json --report projects/room/samples.json
+python3 geometry/render_v2.py projects/room/scene.glb --materials projects/room/finishes.json \
+  --shot 1 --panorama --out projects/room/360
+```
+
+Automatic sampling requires SciPy and the V2 toolchain. Embree finds the
+first mesh at each reference pixel, at up to 2048 pixels on the long edge.
+For each pattern and camera, the tool selects a visible square with the most
+room around its center and trims its edges. Check the report for occlusions
+missing from the model, UI overlays, reflections and small alignment errors.
+Supply explicit samples to bypass automatic selection for a group. Boxes are
+in original image pixels, left/top inclusive and right/bottom exclusive.
+With all boxes provided, omit both `views` and `--glb`.
+
+Each rectangle has equal weight in the channel-wise median. `auto_wood`
+compares horizontal and vertical intensity changes in the image. It defaults
+to vertical wood with a warning for ambiguous grain. Override it on oblique
+surfaces. Material class and specular response are user-specified.
+
+Use an interior perspective shot for a panorama. V2 keeps the eye and heading,
+levels the horizon and renders 4096 × 2048 by default. Use an even `--size`
+for smaller previews. Without `--shot` V2 processes every perspective view.
+For 8K, explicitly pass `--size 8192` to V2 or `--width 8192` to `clay360.py`.
+Keep the original GLB and use a matching Scout export to change the camera.
+
+```bash
+python3 geometry/test_promob_reference.py
+python3 geometry/test_color_match.py
+python3 geometry/test_panorama_v2.py
+python3 geometry/test_clay360.py
+```
+
 ## Performance
 
 The clay pass and V2 reuse compiled binaries. The cache holds binaries and their signatures under `$XDG_CACHE_HOME/clay-renderer` or `~/.cache/clay-renderer`. Models and images stay in the working directories. The cache entry expires when source files, build options or the tools used to compile them change. Keep g++ installed. Set `CLAY_CACHE_DIR` to an absolute private path or use `CLAY_NO_CACHE=1` to recompile.

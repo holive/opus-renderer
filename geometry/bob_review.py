@@ -165,6 +165,16 @@ def scout_scene(doc, binary, panes, views, path):
                      struct.pack('<I4s', len(binary), b'BIN\0') + binary)
 
 
+EQUIRECTANGULAR = 2  # Native camera projection after perspective (0) and ortho (1).
+
+
+def panorama_rgb(grey):
+    # Evaluate the same clay tint once per possible byte, not per 8K pixel.
+    shades = np.arange(256, dtype='u1')
+    palette = np.stack([shades, shades*.99, shades*.96], axis=1).astype('u1')
+    return palette[grey]
+
+
 def render(work, meshes, selected):
     if not selected:
         return
@@ -172,15 +182,18 @@ def render(work, meshes, selected):
     with (work / 'rays.bin').open('wb') as f:
         f.write(struct.pack('<I', len(mesh)))
         mesh.tofile(f)
-        for _, _, w, h, (params, ortho) in selected:
-            f.write(struct.pack('<16f3I', *params, w, h, ortho))
+        for _, _, w, h, (params, projection) in selected:
+            f.write(struct.pack('<16f3I', *params, w, h, projection))
     with (work / 'rays.bin').open('rb') as f:
         result = subprocess.run([work / 'clay'], stdin=f, stdout=subprocess.PIPE, check=True)
     offset = 0
-    for _, key, w, h, _ in selected:
+    for _, key, w, h, (_, projection) in selected:
         grey = np.frombuffer(result.stdout, 'u1', w*h, offset).reshape(h,w)
         offset += w*h
-        rgb = np.stack([grey, grey*.99, grey*.96], axis=2).astype('u1')
+        if projection == EQUIRECTANGULAR:
+            rgb = panorama_rgb(grey)
+        else:
+            rgb = np.stack([grey, grey*.99, grey*.96], axis=2).astype('u1')
         Image.fromarray(rgb).save(work / (key+'.png'))
 
 
