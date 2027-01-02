@@ -65,7 +65,7 @@ To inspect a finish at scale, add an optional `base_color_maps` object to the Bo
 | --- | --- |
 | glTF 2.0 viewer with PBR support | Embedded color maps, tested in Chrome with Three.js GLTFLoader. |
 | Scout Web in this repository | The loader strips images for clay inspection. Camera selection and glazing remain available. |
-| Native clay and V2 | Clay reads geometry. V2 viewport samples embedded maps. Studio and realistic use material factors or palette overrides. |
+| Native clay and V2 | Clay reads geometry. All three static V2 modes sample embedded color maps unless a palette override replaces the finish. |
 
 Generate a reproducible control using a new directory and run the export tests from the repository root.
 
@@ -130,9 +130,9 @@ The standalone default `--quality realistic` simulates daylight and approximates
 - `--samples 24` starts with 12 samples and refines edges and unevenly lit areas up to 24. Adaptive sampling starts at 8 samples. Use `--uniform` to spend the full budget on every diffuse surface.
 - `--quality studio` uses the original studio lighting and ignores the daylight direction.
 
-- `--quality viewport` draws visible contours with 16 coverage samples per pixel, flat material colors and straight-through tinted glass. It skips shadows, reflections and film effects. Lighting sample counts and daylight direction have no effect.
+- `--quality viewport` draws visible contours with 16 coverage samples per pixel, flat material colors and straight-through tinted glass. It skips shadows and film effects. Only explicit mirrors trace reflections. Lighting sample counts and daylight direction have no effect.
 - Viewport options include `--edge-width 1` (0–3 pixels), `--face-contrast 0.12` (0–1, zero for identical face tones) and `--background '#3e3e3e'`.
-- Viewport accepts Bob's embedded opaque RGB PNG/JPEG maps with packed float TEXCOORD_0 and default repeat sampling, up to 32 megapixels in total. A palette override replaces the entire finish for that part. Check `texturedParts` in the manifest.
+- Static V2 accepts Bob's embedded opaque RGB PNG/JPEG maps with packed float TEXCOORD_0 and default repeat sampling, up to 32 megapixels in total. A palette override replaces the entire finish for that part. Check `texturedParts` in the manifest.
 
 [Local Scout preview](../scout/README.md#local-v2-preview) keeps the scene in memory as you move the camera. To render saved shots, open the exact GLB in Scout Web and export its camera JSON.
 
@@ -144,7 +144,7 @@ The JSON replaces the embedded camera list. V2 checks the GLB ID and meter scale
 
 ### Finishes
 
-Without `--materials`, V2 estimates finishes from Bob's color, metallic, roughness, emission and transmission values. Studio and realistic skip texture maps. All three modes skip script lights and the kitchen assembly animation. To override finishes, pass a project JSON file like this one.
+Without `--materials`, V2 estimates finishes from Bob's color, metallic, roughness, emission and transmission values. All three modes skip script lights and the kitchen assembly animation. To override finishes, pass a project JSON file like this one.
 
 ```json
 {
@@ -155,7 +155,7 @@ Without `--materials`, V2 estimates finishes from Bob's color, metallic, roughne
 }
 ```
 
-Rules match GLB part names and accept `*` and `?` wildcards. The last matching rule wins. If a rule matches nothing, the render stops. Use `#RRGGBB` colors and a specular value from 0 to 1. Available finishes are `plain`, `wall`, `wood`, `wood_horizontal`, `stone`, `tile`, `reeded`, `glass`, `light`, `metal`, `sky` and `floor`. The [demo palette](demo/finishes.json) covers all 2,097 kitchen parts.
+Rules match GLB part names and accept `*` and `?` wildcards. The last matching rule wins. If a rule matches nothing, the render stops. Use `#RRGGBB` colors and a specular value from 0 to 1. Available finishes are `plain`, `wall`, `wood`, `wood_horizontal`, `stone`, `tile`, `reeded`, `glass`, `light`, `metal`, `sky`, `floor` and `mirror`. The [demo palette](demo/finishes.json) covers all 2,097 kitchen parts.
 
 ### Optional Promob screenshot preparation
 
@@ -175,6 +175,27 @@ Check the crop before using it. If the frame is unclear, use the original or
 crop it manually. Continue with the [normal modeling guide](modeling.txt)
 and match the cameras to the chosen images. Use the same images for sampling.
 This helper never changes the project, geometry or cameras.
+
+### Mirrors in static V2
+
+Give each reflective face its own flat, opaque mesh, separate from the frame and backing. Assign it by name in the palette. A plain metal, a glass pane and a part name alone never trigger the mirror shader. A mirror on a solid also reflects on its sides and back.
+
+```json
+{
+  "materials": {
+    "silver": {"finish": "mirror", "color": "#FFFFFF", "reflectivity": 0.92}
+  },
+  "parts": {"VanityMirror": "silver"}
+}
+```
+
+Use `--materials palette.json` with the same camera and GLB as usual. The color is a multiplicative tint. Reflectivity scales linear reflected radiance from 0 to 1 (default 0.92). Use this field instead of `specular` for a mirror. In `color_match.py`, explicitly marked mirrors use the supplied tint (default white) and skip image sampling so the reflected room does not become the tint.
+
+The reflected ray uses the triangle plane and can hit geometry behind the camera. Model the opposite wall and its contents. All three static modes support up to two mirror bounces. A third mirror returns a muted tint to bound facing mirrors. Secondary lighting in studio and realistic is approximate. No light transport through mirrors or caustics is simulated. The live Scout viewer is unchanged.
+
+Check `mirrorParts` in the manifest. With a viewport mirror, each shot also reports `mirrorSamples` aggregated over all mirrors. A zero total means no mirror was visible. `background` counts samples that escaped the scene, including intended openings. `bounceLimit` counts samples that reached a third mirror. These are subpixel counts, not object or pixel counts. Check the scene before interpreting an empty reflection as a material error.
+
+Run the native checks with `python3 geometry/test_mirrors.py`.
 
 ### Match finishes after modeling (experimental)
 

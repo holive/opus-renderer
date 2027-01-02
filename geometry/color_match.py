@@ -7,6 +7,7 @@ Grain is measured in image coordinates, without perspective or lighting correcti
 """
 import argparse
 import json
+import re
 from pathlib import Path
 import subprocess
 
@@ -56,6 +57,16 @@ def match(config, folder):
     materials, parts, report = {}, {}, {}
     for name, obj in config['objects'].items():
         finish = obj.get('finish', 'plain')
+        if finish == 'mirror':
+            # Image samples describe the reflected room, not the tint of the mirror.
+            color = obj.get('color', '#FFFFFF')
+            if not re.fullmatch('#[0-9a-fA-F]{6}', color) or 'specular' in obj:
+                raise ValueError(f'Use #RRGGBB and reflectivity for mirror {name}')
+            strength = bounded(obj.get('reflectivity', .92), 0, 1)
+            materials[name] = dict(color=color, finish=finish, reflectivity=strength)
+            parts[name] = name
+            report[name] = dict(**materials[name], samples=[], source='explicit')
+            continue
         if finish != 'auto_wood' and finish not in FINISH:
             raise ValueError(f'Unknown finish for {name}: {finish}')
         specular = bounded(obj.get('specular', .03), 0, 1)

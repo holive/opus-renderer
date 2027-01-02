@@ -48,7 +48,8 @@ def project(config, folder, glb):
     doc, binary = read_glb(glb)
     names = [node['name'] for node in doc['nodes'] if 'mesh' in node]
     cameras = {name:(ratio,params) for name,ratio,(params,ortho) in embedded(doc) if not ortho}
-    needed = {key: [] for key, obj in config['objects'].items() if not obj.get('samples')}
+    needed = {key: [] for key, obj in config['objects'].items()
+              if obj.get('finish') != 'mirror' and not obj.get('samples')}
     if not needed:
         return
     with tempfile.TemporaryDirectory() as tmp:
