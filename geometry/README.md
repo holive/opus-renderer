@@ -186,7 +186,20 @@ python3 geometry/test_clay360.py
 
 ## Performance
 
-The clay pass and V2 reuse compiled binaries. The cache holds binaries and their signatures under `$XDG_CACHE_HOME/clay-renderer` or `~/.cache/clay-renderer`. Models and images stay in the working directories. The cache entry expires when source files, build options or the tools used to compile them change. Keep g++ installed. Set `CLAY_CACHE_DIR` to an absolute private path or use `CLAY_NO_CACHE=1` to recompile.
+### Native rendering on Apple Silicon
+
+For an existing GLB, use the Apple command line tools, ARM64 Python with NumPy and Pillow, and Homebrew libraries installed with `brew install embree libomp`. The build uses Apple Clang and Embree 4. Set `HOMEBREW_PREFIX` if your ARM installation is outside `/opt/homebrew`. The Linux Bob executable for exporting new models still needs a Linux environment.
+
+```bash
+python3 geometry/test_native_build.py
+python3 geometry/test_panorama_v2.py
+python3 geometry/test_clay360.py
+OMP_NUM_THREADS=4 python3 geometry/render_v2.py scene.glb --shot 1 --size 4096 --panorama --samples 14 --quality realistic --out output-360
+```
+
+Use a matching Scout JSON with `--scout` for saved perspectives. Omitting `--shot` renders all cameras in a single invocation. Small differences between platforms are possible in ray intersections and shading.
+
+The clay pass and V2 reuse compiled binaries. The cache holds binaries and their signatures under `$XDG_CACHE_HOME/clay-renderer` or `~/.cache/clay-renderer`. Models and images stay in the working directories. The cache entry expires when source files, build options or the tools used to compile them change. Keep the compiler installed. Set `CLAY_CACHE_DIR` to an absolute private path or use `CLAY_NO_CACHE=1` to recompile.
 
 Run the first command on the baseline revision and the second after your change. Use the same machine, GLB and palette.
 
