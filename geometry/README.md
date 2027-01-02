@@ -65,7 +65,7 @@ To inspect a finish at scale, add an optional `base_color_maps` object to the Bo
 | --- | --- |
 | glTF 2.0 viewer with PBR support | Embedded color maps, tested in Chrome with Three.js GLTFLoader. |
 | Scout Web in this repository | The loader strips images for clay inspection. Camera selection and glazing remain available. |
-| Native clay and V2 | Clay reads geometry. V2 uses Bob material factors or palette overrides and does not sample the maps. |
+| Native clay and V2 | Clay reads geometry. V2 viewport samples embedded maps. Studio and realistic use material factors or palette overrides. |
 
 Generate a reproducible control using a new directory and run the export tests from the repository root.
 
@@ -112,13 +112,27 @@ python3 geometry/render_v2.py projects/demo/bob/scene.glb --materials geometry/d
 
 Choose a new or empty directory. It will contain one PNG per camera and a `manifest.json` with the GLB ID, part and triangle counts and image list. Reference views and plans come first, followed by any embedded board views. Use `--shot 2` for the second camera. The defaults are 1,920 pixels on the long edge and up to 14 lighting samples per point. For a quick check, try `--size 640 --samples 4`.
 
+### Opus Apresentações input
+
+Use `--pipeline opus-apresentacoes` for the [presentation pipeline](https://github.com/holive/opus-apresentacoes). It selects `viewport` by default for both stills and panoramas. The [panorama workflow](https://github.com/holive/opus-apresentacoes/blob/master/docs/adr/0006-myarchitectai-360.md) uses the flat image as input for a separate photorealistic rendering step. This command only generates the local input.
+
+```bash
+python3 geometry/render_v2.py projects/room/scene.glb --pipeline opus-apresentacoes --panorama --shot 1 --out projects/room/api-input
+```
+
+An explicit `--quality` wins. Without a pipeline, the default remains `realistic`. The manifest records the pipeline when supplied and the effective quality.
+
 ### Lighting and quality
 
-The default `--quality realistic` simulates daylight and approximates one diffuse bounce with color transfer. V2 computes soft shadows, reflections, GGX highlights and glass refraction. It uses the 32 largest emissive surfaces as approximate local lights and traces one reflection and up to eight transparent interfaces.
+The standalone default `--quality realistic` simulates daylight and approximates one diffuse bounce with color transfer. V2 computes soft shadows, reflections, GGX highlights and glass refraction. It uses the 32 largest emissive surfaces as approximate local lights and traces one reflection and up to eight transparent interfaces.
 
 - `--daylight 0.72 -0.49 0.24` gives the default XYZ direction from the scene toward the light. Adjust it to suit the windows. The vector must be nonzero.
 - `--samples 24` starts with 12 samples and refines edges and unevenly lit areas up to 24. Adaptive sampling starts at 8 samples. Use `--uniform` to spend the full budget on every diffuse surface.
 - `--quality studio` uses the original studio lighting and ignores the daylight direction.
+
+- `--quality viewport` draws visible contours with 16 coverage samples per pixel, flat material colors and straight-through tinted glass. It skips shadows, reflections and film effects. Lighting sample counts and daylight direction have no effect.
+- Viewport options include `--edge-width 1` (0–3 pixels), `--face-contrast 0.12` (0–1, zero for identical face tones) and `--background '#3e3e3e'`.
+- Viewport accepts Bob's embedded opaque RGB PNG/JPEG maps with packed float TEXCOORD_0 and default repeat sampling, up to 32 megapixels in total. A palette override replaces the entire finish for that part. Check `texturedParts` in the manifest.
 
 [Local Scout preview](../scout/README.md#local-v2-preview) keeps the scene in memory as you move the camera. To render saved shots, open the exact GLB in Scout Web and export its camera JSON.
 
@@ -130,7 +144,7 @@ The JSON replaces the embedded camera list. V2 checks the GLB ID and meter scale
 
 ### Finishes
 
-Without `--materials`, V2 estimates finishes from Bob's color, metallic, roughness, emission and transmission values. It skips texture maps, script lights and the kitchen assembly animation. To override finishes, pass a project JSON file like this one.
+Without `--materials`, V2 estimates finishes from Bob's color, metallic, roughness, emission and transmission values. Studio and realistic skip texture maps. All three modes skip script lights and the kitchen assembly animation. To override finishes, pass a project JSON file like this one.
 
 ```json
 {

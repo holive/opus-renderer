@@ -16,6 +16,8 @@ Keep existing Blender projects in their original format. Use the kitchen in `geo
 
 To render materials, run `geometry/render_v2.py` on the approved `scene.glb` with the project's palette. Pass the matching Scout camera JSON with `--scout` when available.
 
+For Opus Apresentações inputs, pass `--pipeline opus-apresentacoes` to `geometry/render_v2.py`. Use its viewport default unless a different quality is requested. Add `--panorama` for 360° input.
+
 Render the kitchen film with V2 and the root `k.bin` cache. Keep the kitchen generator separate from new reconstructions.
 
 To choose camera angles, follow the [Scout guide](scout/README.md). Open a Bob GLB in Scout Web or build a standalone viewer from the correct Blender file. Import camera JSON into a new copy of the matching Blender scene.
