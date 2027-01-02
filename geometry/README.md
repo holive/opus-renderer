@@ -34,6 +34,18 @@ Keep a local [furniture inventory](furniture.md) and inspect the original images
 | `near` | Set the clipping distance along the optical axis in meters. For a plan, point an orthographic camera straight down and clip through the ceiling. |
 | `up` | Set which direction points to the top of the image. Use this to rotate a plan. |
 
+### Prepare finishes while modeling
+
+When finishes matter, record the source image, solid names, scale and orientation in the local furniture inventory. Use separate solids for different finishes. Keep confirmed product names separate from estimates. Prefer a supplied swatch. For a clean, front-facing reference, use an optional `box` in [base-color maps](#base-color-maps-in-a-bob-glb) to embed only the chosen pixels during export.
+
+| Surface | What to preserve |
+| --- | --- |
+| MDF | For a solid color use a plain material. For patterned panels check the grain on fronts, end panels and edges. Rotate the same swatch where needed. |
+| Stone | Use a broad sample showing the vein direction. Record slab joints and model the edge. Separate solids restart the map, so check continuity at returns. |
+| Tile or cladding | Measure a complete repeat, including one grout interval. Align the pattern with the observed layout and avoid counting modeled joints twice. |
+
+Set the Bob color to white, e.g. `mat("white",color=(1,1,1))`, to preserve the swatch RGB. Keep shadows, hardware, reflections and labels out of the sample. The crop repeats as supplied and retains any lighting or perspective. If no clean sample exists, estimate a color and record the uncertainty. A photo alone cannot establish an exact catalog finish.
+
 ### Export the GLB
 
 ```bash
@@ -50,12 +62,15 @@ To inspect a finish at scale, add an optional `base_color_maps` object to the Bo
 {
   "base_color_maps": {
     "left":  {"file": "wood.png", "size_m": [0.30, 0.30]},
-    "right": {"file": "wood.png", "size_m": [0.30, 0.30], "rotation_deg": 90}
+    "right": {"file": "wood.png", "size_m": [0.30, 0.30], "rotation_deg": 90},
+    "counter": {"file": "finishes.png", "box": [40, 80, 840, 480], "size_m": [1.20, 0.60]},
+    "backsplash": {"file": "finishes.png", "box": [40, 520, 440, 920], "size_m": [0.30, 0.30]}
   }
 }
 ```
 
-- Use an authorized still PNG or JPEG in the project directory or its subdirectories, at most 4,096 pixels per side. Use relative paths. The exporter applies EXIF orientation, drops alpha and metadata, and embeds one RGB PNG per resolved path. No image URL or path is included.
+- Use an authorized still PNG or JPEG in the project directory or its subdirectories, at most 4,096 pixels per side. Use relative paths. The exporter applies EXIF orientation, drops alpha and metadata, and embeds one RGB PNG per resolved path and crop. No image URL or path is included.
+- Optional `box` uses integer pixels in the upright source image, ordered left, top, right, bottom with right and bottom exclusive. A crop also accepts still WebP. Only the selected area goes into the GLB. Omit `box` only for a whole swatch. Reusing a crop at different rotations or scales shares one image.
 - `size_m` gives the physical width and height of one repeat in metres. Set both values above zero. `rotation_deg` defaults to zero. Positive angles rotate the image clockwise as viewed from outside the face. The texture repeats from the top left of the projected part bounds.
 - Mapping uses a box projection on the dominant project axis of each triangle. On a front facing −Y, U runs along +X and V along −Z. On the top, U runs along +X and V along −Y. This works best for axis-aligned panels. Curved, beveled and angled surfaces can show seams or stretching. There is no custom UV unwrap.
 - glTF multiplies base color by the Bob material's color factor. Use white for untinted maps. Other material properties remain unchanged. Keep `glass_parts` out of the mapping. Unknown and glass part names fail the export.
@@ -207,6 +222,8 @@ recover the original texture map, relight a photograph or identify a catalog SKU
 Save a configuration beside the reference images. Pick a pattern per group
 of parts that actually share a finish. Use an exact name to distinguish parts.
 
+To preserve embedded maps when estimating the remaining finishes, add `--keep-maps` to the `color_match.py` command with `--glb` below. It excludes mapped solids from automatic sampling and writes exact part names for the other solids, even under a shared wildcard. Explicit mirrors still use their declared tint. Check `preservedMaps` in the report and `texturedParts` in the render manifest. Regenerate this palette after changing the scene. Without the flag, matching palette rules still replace the full finish. A hand-written V2 palette has the same precedence as before.
+
 ```json
 {
   "views": {"CAM_REF_01": "front.png", "CAM_REF_02": "side.png"},
@@ -249,6 +266,7 @@ Keep the original GLB and use a matching Scout export to change the camera.
 ```bash
 python3 geometry/test_promob_reference.py
 python3 geometry/test_color_match.py
+python3 geometry/test_material_prep.py
 python3 geometry/test_panorama_v2.py
 python3 geometry/test_clay360.py
 ```

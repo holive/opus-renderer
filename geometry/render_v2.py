@@ -49,11 +49,24 @@ def material(src):
     return (*rgb, spec, FINISH[kind])
 
 
+def expand_parts(rules, names):
+    """Resolve exact names and ordered wildcards to one value per mesh."""
+    assignments = {}
+    for pattern, value in rules.items():
+        matches = ([pattern] if pattern in names else
+                   [n for n in names if fnmatchcase(n, pattern)])
+        if not matches:
+            raise ValueError(f'No part matches {pattern}')
+        for name in matches:
+            assignments[name] = value
+    return assignments
+
+
 def overrides(path, names):
     if not path:
         return {}
     data = json.loads(path.read_text(encoding='utf8'))
-    palette, assignments = {}, {}
+    palette = {}
     for key, item in data['materials'].items():
         hex_color = item['color']
         if not re.fullmatch('#[0-9a-fA-F]{6}', hex_color):
@@ -69,14 +82,7 @@ def overrides(path, names):
                 raise ValueError(f'Reflectivity requires mirror finish for {key}')
             strength = item.get('specular', .03)
         palette[key] = (*rgb, bounded(strength, 0, 1), FINISH[finish])
-    for pattern, key in data['parts'].items():
-        matches = ([pattern] if pattern in names else
-                   [n for n in names if fnmatchcase(n, pattern)])
-        if not matches:
-            raise ValueError(f'No part matches {pattern}')
-        for name in matches:
-            assignments[name] = palette[key]
-    return assignments
+    return expand_parts({pattern: palette[key] for pattern, key in data['parts'].items()}, names)
 
 
 def write_cache(work, doc, binary, finishes, *, styles=None):

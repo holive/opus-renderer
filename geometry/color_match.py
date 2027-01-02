@@ -51,11 +51,16 @@ def measure(folder, sample):
                             grain=grain(score), grain_score=round(score, 5))
 
 
-def match(config, folder):
+def match(config, folder, *, selection=None):
     if not isinstance(config.get('objects'), dict) or not config['objects']:
         raise ValueError('Expected a nonempty objects mapping')
-    materials, parts, report = {}, {}, {}
+    materials, report = {}, {}
+    parts = (selection['parts'] if selection is not None else
+             {name: name for name in config['objects']})
+    active = set(parts.values())
     for name, obj in config['objects'].items():
+        if name not in active:
+            continue
         finish = obj.get('finish', 'plain')
         if finish == 'mirror':
             # Image samples describe the reflected room, not the tint of the mirror.
@@ -64,7 +69,6 @@ def match(config, folder):
                 raise ValueError(f'Use #RRGGBB and reflectivity for mirror {name}')
             strength = bounded(obj.get('reflectivity', .92), 0, 1)
             materials[name] = dict(color=color, finish=finish, reflectivity=strength)
-            parts[name] = name
             report[name] = dict(**materials[name], samples=[], source='explicit')
             continue
         if finish != 'auto_wood' and finish not in FINISH:
@@ -82,33 +86,40 @@ def match(config, folder):
             if direction == 'uncertain':
                 entry['warning'] = 'Uncertain image grain. Using vertical wood.'
         materials[name] = dict(color=color, finish=finish, specular=specular)
-        parts[name] = name
         report[name] = {**entry, **materials[name]}
-    return dict(materials=materials, parts=parts), dict(objects=report)
+    result = dict(objects=report)
+    if selection is not None:
+        result['preservedMaps'] = selection['preservedMaps']
+    return dict(materials=materials, parts=parts), result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('config', type=Path)
     parser.add_argument('--glb', type=Path, help='Derive missing rectangles from calibrated views')
+    parser.add_argument('--keep-maps', action='store_true',
+                        help='Keep GLB base-color maps when generating the palette. Requires --glb.')
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--report', type=Path, required=True)
     args = parser.parse_args()
-    paths = [p.resolve() for p in vars(args).values() if p]
+    if args.keep_maps and not args.glb:
+        parser.error('--keep-maps requires --glb')
+    paths = [p.resolve() for p in vars(args).values() if isinstance(p, Path)]
     if len(set(paths)) != len(paths):
         parser.error('Config, output and report paths must be distinct')
     try:
         config = json.loads(args.config.read_text(encoding='utf8'))
+        selection = None
         if args.glb:
             from project_samples import project
-            project(config, args.config.parent, args.glb)
-        finishes, report = match(config, args.config.parent)
+            selection = project(config, args.config.parent, args.glb, keep_maps=args.keep_maps)
+        finishes, report = match(config, args.config.parent, selection=selection)
         if args.out.exists() or args.report.exists():
             raise ValueError('Choose new output paths')
         for path, data in [(args.out, finishes), (args.report, report)]:
             with path.open('x', encoding='utf8') as target:
                 target.write(json.dumps(data, indent=2, ensure_ascii=False) + '\n')
-    except (subprocess.CalledProcessError, ImportError, OSError, KeyError, TypeError, ValueError, AttributeError) as exc:
+    except (subprocess.CalledProcessError, ImportError, OSError, KeyError, IndexError, TypeError, ValueError, AttributeError) as exc:
         parser.error(str(exc))
 
 

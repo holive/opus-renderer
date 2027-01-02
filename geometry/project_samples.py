@@ -11,10 +11,10 @@ from PIL import Image
 
 from bob_review import read_glb
 from native_build import build_native
-from render_v2 import dimensions, embedded, write_cache
+from render_v2 import dimensions, embedded, expand_parts, write_cache
 
 
-def patches(labels, names, patterns, image, scale):
+def patches(labels, names, patterns, image, scale, *, owners=None):
     from scipy.ndimage import distance_transform_cdt, find_objects
 
     # A distance to the nearest outside pixel of r guarantees an interior square
@@ -25,7 +25,8 @@ def patches(labels, names, patterns, image, scale):
         if region is None:
             continue
         # As in overrides(), the last matching rule owns the part.
-        key = next((k for k in reversed(patterns) if fnmatchcase(name, k)), None)
+        key = (owners.get(name) if owners is not None else
+               next((k for k in reversed(patterns) if fnmatchcase(name, k)), None))
         if key is None:
             continue
         mask = labels[region] == index
@@ -42,16 +43,37 @@ def patches(labels, names, patterns, image, scale):
     return {key: pair[1] for key,pair in selected.items()}
 
 
-def project(config, folder, glb):
+def keep_mapped(doc, names, objects):
+    """Exclude mapped solids from both generated overrides and automatic samples."""
+    parts = expand_parts({key: key for key in objects}, names)
+    preserved = []
+    for node in doc['nodes']:
+        name = node.get('name')
+        if 'mesh' not in node or name not in parts or objects[parts[name]].get('finish') == 'mirror':
+            continue
+        prim, = doc['meshes'][node['mesh']]['primitives']
+        if 'material' not in prim:
+            continue
+        material = doc['materials'][prim['material']]
+        if 'baseColorTexture' in material.get('pbrMetallicRoughness', {}):
+            preserved.append(name)
+            del parts[name]
+    return dict(parts=parts, preservedMaps=sorted(preserved))
+
+
+def project(config, folder, glb, *, keep_maps=False):
     if glb.stat().st_size > 100*1024**2:
         raise ValueError('GLB exceeds 100 MiB')
     doc, binary = read_glb(glb)
     names = [node['name'] for node in doc['nodes'] if 'mesh' in node]
     cameras = {name:(ratio,params) for name,ratio,(params,ortho) in embedded(doc) if not ortho}
+    selection = keep_mapped(doc, names, config['objects']) if keep_maps else None
+    owners = selection['parts'] if keep_maps else None
+    active = set(owners.values()) if keep_maps else config['objects']
     needed = {key: [] for key, obj in config['objects'].items()
-              if obj.get('finish') != 'mirror' and not obj.get('samples')}
+              if key in active and obj.get('finish') != 'mirror' and not obj.get('samples')}
     if not needed:
-        return
+        return selection
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         # V2 assigns a separate material index to every mesh, in node order.
@@ -73,7 +95,7 @@ def project(config, folder, glb):
                                     input=struct.pack('<16f3i', *params, w,h,0),
                                     stdout=subprocess.PIPE)
             labels = np.frombuffer(result.stdout, '<i4').reshape(h,w)
-            visible = patches(labels, names, config['objects'], image, (width/w,height/h))
+            visible = patches(labels, names, config['objects'], image, (width/w,height/h), owners=owners)
             for pattern, sample in visible.items():
                 if pattern in needed:
                     needed[pattern].append(sample)
@@ -81,3 +103,4 @@ def project(config, folder, glb):
         if not samples:
             raise ValueError(f'No clear view of {pattern}. Supply manual samples.')
         config['objects'][pattern]['samples'] = samples
+    return selection
