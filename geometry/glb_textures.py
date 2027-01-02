@@ -14,7 +14,7 @@ def mappings(data, directory):
         raise ValueError('base_color_maps must be an object keyed by part name')
     result = {}
     for part, spec in data.items():
-        if (not isinstance(spec, dict) or set(spec) - {'file', 'size_m', 'rotation_deg'}
+        if (not isinstance(spec, dict) or set(spec) - {'file', 'size_m', 'rotation_deg', 'box'}
                 or not isinstance(spec.get('file'), str) or not spec['file']):
             raise ValueError(f'Invalid base-color map for {part}')
         name = Path(spec['file'])
@@ -27,16 +27,29 @@ def mappings(data, directory):
                 or any(type(v) not in (float, int) or not math.isfinite(v) for v in [*size, angle])
                 or min(size) <= 0):
             raise ValueError(f'Expected positive [width, height] in size_m and finite rotation_deg for {part}')
+        box = spec.get('box')
+        if 'box' in spec and (not isinstance(box, list) or len(box) != 4
+                              or any(type(v) is not int for v in box)
+                              or not 0 <= box[0] < box[2] or not 0 <= box[1] < box[3]):
+            raise ValueError(f'Invalid texture box for {part}')
         result[part] = (str(path), size, angle)
+        if box is not None:
+            result[part] += (box,)
     return result
 
 
-def opaque_png(path):
+def opaque_png(path, box=None):
     # Only RGB texels travel with the scene. Never include EXIF, file names or paths.
-    with Image.open(path, formats=['PNG', 'JPEG']) as source:
+    formats = ['PNG', 'JPEG', 'WEBP'] if box is not None else ['PNG', 'JPEG']
+    with Image.open(path, formats=formats) as source:
         if max(source.size) > 4096 or getattr(source, 'is_animated', False):
             raise ValueError('Use a still base-color map of at most 4096 pixels per side')
-        image = ImageOps.exif_transpose(source).convert('RGB')
+        image = ImageOps.exif_transpose(source)
+        if box is not None:
+            if box[2] > image.width or box[3] > image.height:
+                raise ValueError(f'Texture box {box} outside upright image {image.size}')
+            image = image.crop(box)
+        image = image.convert('RGB')
         image.info.clear()
         data = BytesIO()
         image.save(data, format='PNG')
@@ -88,12 +101,14 @@ def embed(doc, binary, meshes, panes, maps):
         name = node.get('name')
         if 'mesh' not in node or name not in maps:
             continue
-        path, size, angle = maps[name]
-        if path not in textures:
-            image = dict(bufferView=append(opaque_png(path)), mimeType='image/png')
+        path, size, angle, *crop = maps[name]
+        box = crop[0] if crop else None
+        key = (path, tuple(box) if box is not None else None)
+        if key not in textures:
+            image = dict(bufferView=append(opaque_png(path, box)), mimeType='image/png')
             doc.setdefault('images', []).append(image)
             doc.setdefault('textures', []).append(dict(source=len(doc['images']) - 1))
-            textures[path] = len(doc['textures']) - 1
+            textures[key] = len(doc['textures']) - 1
 
         prim, = doc['meshes'][node['mesh']]['primitives']
         attrs = prim['attributes']
@@ -117,6 +132,6 @@ def embed(doc, binary, meshes, panes, maps):
             material = deepcopy(material)
             prim['material'] = len(doc['materials'])
             doc['materials'].append(material)
-        material['pbrMetallicRoughness']['baseColorTexture'] = dict(index=textures[path])
+        material['pbrMetallicRoughness']['baseColorTexture'] = dict(index=textures[key])
     doc['buffers'][0]['byteLength'] = len(output)
     return bytes(output)

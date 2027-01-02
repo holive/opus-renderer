@@ -18,7 +18,7 @@ from bob_review import EQUIRECTANGULAR, camera, parse_glb, triangles
 from native_build import build_native
 
 FINISH = dict(plain=0, wall=1, wood=2, wood_horizontal=3, stone=4, tile=5,
-              reeded=6, glass=7, light=8, metal=9, sky=10, floor=12)
+              reeded=6, glass=7, light=8, metal=9, sky=10, floor=12, mirror=13)
 
 
 def bounded(value, lo, hi):
@@ -49,29 +49,43 @@ def material(src):
     return (*rgb, spec, FINISH[kind])
 
 
-def overrides(path, names):
-    if not path:
-        return {}
-    data = json.loads(path.read_text(encoding='utf8'))
-    palette, assignments = {}, {}
-    for key, item in data['materials'].items():
-        hex_color = item['color']
-        if not re.fullmatch('#[0-9a-fA-F]{6}', hex_color):
-            raise ValueError(f'Invalid #RRGGBB color for {key}')
-        rgb = [(v/255)**2.2 for v in bytes.fromhex(hex_color[1:])]
-        palette[key] = (*rgb, bounded(item.get('specular', .03), 0, 1),
-                        FINISH[item.get('finish', 'plain')])
-    for pattern, key in data['parts'].items():
+def expand_parts(rules, names):
+    """Resolve exact names and ordered wildcards to one value per mesh."""
+    assignments = {}
+    for pattern, value in rules.items():
         matches = ([pattern] if pattern in names else
                    [n for n in names if fnmatchcase(n, pattern)])
         if not matches:
             raise ValueError(f'No part matches {pattern}')
         for name in matches:
-            assignments[name] = palette[key]
+            assignments[name] = value
     return assignments
 
 
-def write_cache(work, doc, binary, finishes):
+def overrides(path, names):
+    if not path:
+        return {}
+    data = json.loads(path.read_text(encoding='utf8'))
+    palette = {}
+    for key, item in data['materials'].items():
+        hex_color = item['color']
+        if not re.fullmatch('#[0-9a-fA-F]{6}', hex_color):
+            raise ValueError(f'Invalid #RRGGBB color for {key}')
+        rgb = [(v/255)**2.2 for v in bytes.fromhex(hex_color[1:])]
+        finish = item.get('finish', 'plain')
+        if finish == 'mirror':
+            if 'specular' in item:
+                raise ValueError(f'Use reflectivity instead of specular for mirror {key}')
+            strength = item.get('reflectivity', .92)
+        else:
+            if 'reflectivity' in item:
+                raise ValueError(f'Reflectivity requires mirror finish for {key}')
+            strength = item.get('specular', .03)
+        palette[key] = (*rgb, bounded(strength, 0, 1), FINISH[finish])
+    return expand_parts({pattern: palette[key] for pattern, key in data['parts'].items()}, names)
+
+
+def write_cache(work, doc, binary, finishes, *, styles=None):
     # V2's in-memory layout is little endian. Use one identity group and
     # a static pose; the primary rays get the calibrated projection separately.
     nodes = [n for n in doc['nodes'] if 'mesh' in n]
@@ -84,7 +98,7 @@ def write_cache(work, doc, binary, finishes):
     for n in doc['nodes']:
         if 'children' in n and (n.get('name') != 'Glazing' or set(n) != {'name','children'}):
             raise ValueError('Unsupported group transform')
-    custom = overrides(finishes, names)
+    custom = overrides(finishes, names) if styles is None else styles
     items, count = [], 0
     for name, points, ns, prim in triangles(doc, binary, normals=True):
         count += len(points)
@@ -105,11 +119,10 @@ def write_cache(work, doc, binary, finishes):
     return count
 
 
-def viewport_maps(work, doc, binary, finishes):
+def surface_maps(work, doc, binary, overrides_by_name, manifest):
     """Read Bob's embedded RGB maps and split UVs in write_cache triangle order."""
     import io
     nodes = [node for node in doc['nodes'] if 'mesh' in node]
-    overrides_by_name = overrides(finishes, {node['name'] for node in nodes})
     maps, bindings = {}, []
     pixels = 0
 
@@ -136,18 +149,26 @@ def viewport_maps(work, doc, binary, finishes):
             if node['name'] in overrides_by_name:
                 continue
             prim, = doc['meshes'][node['mesh']]['primitives']
-            pbr = doc['materials'][prim['material']]['pbrMetallicRoughness']
+            src = doc['materials'][prim['material']]
+            pbr = src['pbrMetallicRoughness']
             ref = pbr.get('baseColorTexture')
             if ref is None:
                 continue
+            kind = material(src)[-1]
+            if kind == FINISH['glass'] or (kind == FINISH['light'] and manifest['quality'] != 'viewport'):
+                continue
             texture = doc['textures'][ref['index']]
             if ref.get('texCoord', 0) != 0 or 'extensions' in ref or 'sampler' in texture:
-                raise ValueError('Viewport expects the default Bob texture sampler and TEXCOORD_0')
+                raise ValueError('V2 expects the default Bob texture sampler and TEXCOORD_0')
             source = texture['source']
             if source not in maps:
                 img = doc['images'][source]
                 with Image.open(io.BytesIO(buffer(img['bufferView'])), formats=['PNG','JPEG']) as image:
-                    pixels += image.width*image.height
+                    size = image.width*image.height
+                    if pixels + size > 32_000_000 and manifest['quality'] != 'viewport':
+                        manifest.setdefault('textureBudgetFallback', []).append(node['name'])
+                        continue
+                    pixels += size
                     if pixels > 32_000_000 or image.mode != 'RGB':
                         raise ValueError('Expected opaque RGB maps, at most 32 megapixels in total')
                     maps[source] = len(maps)
@@ -251,6 +272,14 @@ def validate_daylight(daylight):
     return daylight
 
 
+def mirror_report(work, manifest):
+    if manifest['quality'] != 'viewport' or not manifest.get('mirrorParts'):
+        return
+    for i, shot in enumerate(manifest['shots'], 1):
+        total, missed, capped = map(int, (work/f'{i}.ppm.mirrors').read_text().split())
+        shot['mirrorSamples'] = dict(total=total, background=missed, bounceLimit=capped)
+
+
 def incremental(command, stream, work, out, manifest):
     """Keep complete PNGs visible if a later shot fails. Publish the manifest last."""
     from concurrent.futures import ThreadPoolExecutor
@@ -290,6 +319,7 @@ def incremental(command, stream, work, out, manifest):
             except BaseException:
                 proc.kill()
                 raise
+    mirror_report(work, manifest)
     (work/'manifest.json').write_text(json.dumps(manifest))
     (work/'manifest.json').rename(out/'manifest.json')
 
@@ -299,7 +329,7 @@ def render(args):
     width = getattr(args, 'edge_width', None)
     contrast = getattr(args, 'face_contrast', None)
     background = getattr(args, 'background', None)
-    if args.quality == 'viewport':
+    if getattr(args, 'quality', None) == 'viewport':
         width = bounded(1.0 if width is None else width, 0, 3)
         contrast = bounded(.12 if contrast is None else contrast, 0, 1)
         background = '#3e3e3e' if background is None else background
@@ -344,7 +374,8 @@ def render(args):
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out.parent) as folder:
         work = Path(folder)
-        count = write_cache(work, doc, binary, args.materials)
+        styles = overrides(args.materials, {n['name'] for n in doc['nodes'] if 'mesh' in n})
+        count = write_cache(work, doc, binary, args.materials, styles=styles)
         exe = build_native('render', work)
         manifest = dict(sceneId=scene_id, parts=len(doc['meshes']), triangles=count, shots=shots,
                         quality=args.quality, samples=args.samples, daylight=args.daylight,
@@ -354,8 +385,11 @@ def render(args):
         if panorama:
             manifest['projection'] = 'equirectangular'
         command = [exe, str(args.samples), args.quality, *map(str, args.daylight), str(int(not args.uniform))]
+        mirrors = sorted(name for name, style in styles.items() if style[-1] == FINISH['mirror'])
+        if mirrors:
+            manifest['mirrorParts'] = mirrors
+        manifest['texturedParts'] = surface_maps(work, doc, binary, styles, manifest)
         if args.quality == 'viewport':
-            manifest['texturedParts'] = viewport_maps(work, doc, binary, args.materials)
             command.extend(map(str, [width, contrast, *bytes.fromhex(background[1:])]))
             manifest.update(edgeWidth=width, faceContrast=contrast, background=background,
                             coverageSamples=16, samples=0, daylight=None)
@@ -364,6 +398,7 @@ def render(args):
             print(out/'manifest.json')
             return
         subprocess.run(command, input=stream, cwd=work, check=True)
+        mirror_report(work, manifest)
         staged = work/'result'
         staged.mkdir()
         def save_frame(index):

@@ -34,6 +34,18 @@ Keep a local [furniture inventory](furniture.md) and inspect the original images
 | `near` | Set the clipping distance along the optical axis in meters. For a plan, point an orthographic camera straight down and clip through the ceiling. |
 | `up` | Set which direction points to the top of the image. Use this to rotate a plan. |
 
+### Prepare finishes while modeling
+
+When finishes matter, record the source image, solid names, scale and orientation in the local furniture inventory. Use separate solids for different finishes. Keep confirmed product names separate from estimates. Prefer a supplied swatch. For a clean, front-facing reference, use an optional `box` in [base-color maps](#base-color-maps-in-a-bob-glb) to embed only the chosen pixels during export.
+
+| Surface | What to preserve |
+| --- | --- |
+| MDF | For a solid color use a plain material. For patterned panels check the grain on fronts, end panels and edges. Rotate the same swatch where needed. |
+| Stone | Use a broad sample showing the vein direction. Record slab joints and model the edge. Separate solids restart the map, so check continuity at returns. |
+| Tile or cladding | Measure a complete repeat, including one grout interval. Align the pattern with the observed layout and avoid counting modeled joints twice. |
+
+Set the Bob color to white, e.g. `mat("white",color=(1,1,1))`, to preserve the swatch RGB. Keep shadows, hardware, reflections and labels out of the sample. The crop repeats as supplied and retains any lighting or perspective. If no clean sample exists, estimate a color and record the uncertainty. A photo alone cannot establish an exact catalog finish.
+
 ### Export the GLB
 
 ```bash
@@ -50,12 +62,15 @@ To inspect a finish at scale, add an optional `base_color_maps` object to the Bo
 {
   "base_color_maps": {
     "left":  {"file": "wood.png", "size_m": [0.30, 0.30]},
-    "right": {"file": "wood.png", "size_m": [0.30, 0.30], "rotation_deg": 90}
+    "right": {"file": "wood.png", "size_m": [0.30, 0.30], "rotation_deg": 90},
+    "counter": {"file": "finishes.png", "box": [40, 80, 840, 480], "size_m": [1.20, 0.60]},
+    "backsplash": {"file": "finishes.png", "box": [40, 520, 440, 920], "size_m": [0.30, 0.30]}
   }
 }
 ```
 
-- Use an authorized still PNG or JPEG in the project directory or its subdirectories, at most 4,096 pixels per side. Use relative paths. The exporter applies EXIF orientation, drops alpha and metadata, and embeds one RGB PNG per resolved path. No image URL or path is included.
+- Use an authorized still PNG or JPEG in the project directory or its subdirectories, at most 4,096 pixels per side. Use relative paths. The exporter applies EXIF orientation, drops alpha and metadata, and embeds one RGB PNG per resolved path and crop. No image URL or path is included.
+- Optional `box` uses integer pixels in the upright source image, ordered left, top, right, bottom with right and bottom exclusive. A crop also accepts still WebP. Only the selected area goes into the GLB. Omit `box` only for a whole swatch. Reusing a crop at different rotations or scales shares one image.
 - `size_m` gives the physical width and height of one repeat in metres. Set both values above zero. `rotation_deg` defaults to zero. Positive angles rotate the image clockwise as viewed from outside the face. The texture repeats from the top left of the projected part bounds.
 - Mapping uses a box projection on the dominant project axis of each triangle. On a front facing −Y, U runs along +X and V along −Z. On the top, U runs along +X and V along −Y. This works best for axis-aligned panels. Curved, beveled and angled surfaces can show seams or stretching. There is no custom UV unwrap.
 - glTF multiplies base color by the Bob material's color factor. Use white for untinted maps. Other material properties remain unchanged. Keep `glass_parts` out of the mapping. Unknown and glass part names fail the export.
@@ -65,7 +80,7 @@ To inspect a finish at scale, add an optional `base_color_maps` object to the Bo
 | --- | --- |
 | glTF 2.0 viewer with PBR support | Embedded color maps, tested in Chrome with Three.js GLTFLoader. |
 | Scout Web in this repository | The loader strips images for clay inspection. Camera selection and glazing remain available. |
-| Native clay and V2 | Clay reads geometry. V2 viewport samples embedded maps. Studio and realistic use material factors or palette overrides. |
+| Native clay and V2 | Clay reads geometry. All three static V2 modes sample embedded color maps unless a palette override replaces the finish. |
 
 Generate a reproducible control using a new directory and run the export tests from the repository root.
 
@@ -130,9 +145,9 @@ The standalone default `--quality realistic` simulates daylight and approximates
 - `--samples 24` starts with 12 samples and refines edges and unevenly lit areas up to 24. Adaptive sampling starts at 8 samples. Use `--uniform` to spend the full budget on every diffuse surface.
 - `--quality studio` uses the original studio lighting and ignores the daylight direction.
 
-- `--quality viewport` draws visible contours with 16 coverage samples per pixel, flat material colors and straight-through tinted glass. It skips shadows, reflections and film effects. Lighting sample counts and daylight direction have no effect.
+- `--quality viewport` draws visible contours with 16 coverage samples per pixel, flat material colors and straight-through tinted glass. It skips shadows and film effects. Only explicit mirrors trace reflections. Lighting sample counts and daylight direction have no effect.
 - Viewport options include `--edge-width 1` (0–3 pixels), `--face-contrast 0.12` (0–1, zero for identical face tones) and `--background '#3e3e3e'`.
-- Viewport accepts Bob's embedded opaque RGB PNG/JPEG maps with packed float TEXCOORD_0 and default repeat sampling, up to 32 megapixels in total. A palette override replaces the entire finish for that part. Check `texturedParts` in the manifest.
+- Static V2 accepts Bob's embedded opaque RGB PNG/JPEG maps with packed float TEXCOORD_0 and default repeat sampling, up to 32 megapixels in total. A palette override replaces the entire finish for that part. Check `texturedParts` in the manifest. When a map exceeds the remaining 32 MP budget, studio and realistic use the base material for that part and list it in `textureBudgetFallback`. Viewport retains its strict size check.
 
 [Local Scout preview](../scout/README.md#local-v2-preview) keeps the scene in memory as you move the camera. To render saved shots, open the exact GLB in Scout Web and export its camera JSON.
 
@@ -144,7 +159,7 @@ The JSON replaces the embedded camera list. V2 checks the GLB ID and meter scale
 
 ### Finishes
 
-Without `--materials`, V2 estimates finishes from Bob's color, metallic, roughness, emission and transmission values. Studio and realistic skip texture maps. All three modes skip script lights and the kitchen assembly animation. To override finishes, pass a project JSON file like this one.
+Without `--materials`, V2 estimates finishes from Bob's color, metallic, roughness, emission and transmission values. All three modes skip script lights and the kitchen assembly animation. To override finishes, pass a project JSON file like this one.
 
 ```json
 {
@@ -155,7 +170,7 @@ Without `--materials`, V2 estimates finishes from Bob's color, metallic, roughne
 }
 ```
 
-Rules match GLB part names and accept `*` and `?` wildcards. The last matching rule wins. If a rule matches nothing, the render stops. Use `#RRGGBB` colors and a specular value from 0 to 1. Available finishes are `plain`, `wall`, `wood`, `wood_horizontal`, `stone`, `tile`, `reeded`, `glass`, `light`, `metal`, `sky` and `floor`. The [demo palette](demo/finishes.json) covers all 2,097 kitchen parts.
+Rules match GLB part names and accept `*` and `?` wildcards. The last matching rule wins. If a rule matches nothing, the render stops. Use `#RRGGBB` colors and a specular value from 0 to 1. Available finishes are `plain`, `wall`, `wood`, `wood_horizontal`, `stone`, `tile`, `reeded`, `glass`, `light`, `metal`, `sky`, `floor` and `mirror`. The [demo palette](demo/finishes.json) covers all 2,097 kitchen parts.
 
 ### Optional Promob screenshot preparation
 
@@ -176,6 +191,27 @@ crop it manually. Continue with the [normal modeling guide](modeling.txt)
 and match the cameras to the chosen images. Use the same images for sampling.
 This helper never changes the project, geometry or cameras.
 
+### Mirrors in static V2
+
+Give each reflective face its own flat, opaque mesh, separate from the frame and backing. Assign it by name in the palette. A plain metal, a glass pane and a part name alone never trigger the mirror shader. A mirror on a solid also reflects on its sides and back.
+
+```json
+{
+  "materials": {
+    "silver": {"finish": "mirror", "color": "#FFFFFF", "reflectivity": 0.92}
+  },
+  "parts": {"VanityMirror": "silver"}
+}
+```
+
+Use `--materials palette.json` with the same camera and GLB as usual. The color is a multiplicative tint. Reflectivity scales linear reflected radiance from 0 to 1 (default 0.92). Use this field instead of `specular` for a mirror. In `color_match.py`, explicitly marked mirrors use the supplied tint (default white) and skip image sampling so the reflected room does not become the tint.
+
+The reflected ray uses the triangle plane and can hit geometry behind the camera. Model the opposite wall and its contents. All three static modes support up to two mirror bounces. A third mirror returns a muted tint to bound facing mirrors. Secondary lighting in studio and realistic is approximate. No light transport through mirrors or caustics is simulated. The live Scout viewer is unchanged.
+
+Check `mirrorParts` in the manifest. With a viewport mirror, each shot also reports `mirrorSamples` aggregated over all mirrors. A zero total means no mirror was visible. `background` counts samples that escaped the scene, including intended openings. `bounceLimit` counts samples that reached a third mirror. These are subpixel counts, not object or pixel counts. Check the scene before interpreting an empty reflection as a material error.
+
+Run the native checks with `python3 geometry/test_mirrors.py`.
+
 ### Match finishes after modeling (experimental)
 
 Start with a Bob GLB whose reference cameras already match the upright inputs.
@@ -185,6 +221,8 @@ recover the original texture map, relight a photograph or identify a catalog SKU
 
 Save a configuration beside the reference images. Pick a pattern per group
 of parts that actually share a finish. Use an exact name to distinguish parts.
+
+To preserve embedded maps when estimating the remaining finishes, add `--keep-maps` to the `color_match.py` command with `--glb` below. It excludes mapped solids from automatic sampling and writes exact part names for the other solids, even under a shared wildcard. Explicit mirrors still use their declared tint. Check `preservedMaps` in the report and `texturedParts` in the render manifest. Regenerate this palette after changing the scene. Without the flag, matching palette rules still replace the full finish. A hand-written V2 palette has the same precedence as before.
 
 ```json
 {
@@ -228,6 +266,7 @@ Keep the original GLB and use a matching Scout export to change the camera.
 ```bash
 python3 geometry/test_promob_reference.py
 python3 geometry/test_color_match.py
+python3 geometry/test_material_prep.py
 python3 geometry/test_panorama_v2.py
 python3 geometry/test_clay360.py
 ```

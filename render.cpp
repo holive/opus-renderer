@@ -120,6 +120,14 @@ float grain(float a,float b){
 }
 V basecolor(M m,V p,V n){
  float x=p.x,y=p.y,z=p.z;V c=m.col;
+#ifdef RENDER_BOB
+ // Use both in-plane axes on side panels and horizontal slabs.
+ if(m.tex==2||m.tex==3||m.tex==4||m.tex==5||m.tex==9){
+  if(abs(n.x)>abs(n.y) && abs(n.x)>abs(n.z))swap(x,y);
+  else if(abs(n.z)>abs(n.y))swap(y,z);
+  y=0;
+ }
+#endif
  switch((int)m.tex){
  case 1:{
   float v=x+y*.57f;float fac=.024f*noise(v*3,z*3)+.024f*noise(v*13,z*13)+.036f*noise(v*360,z*360);
@@ -506,7 +514,7 @@ static void refineLight(const vector<Pixel>& buf,vector<V>& light,vector<V>& scr
   const Pixel& p=buf[i];
   if(p.id<0)continue;
   int k=mats[p.id].tex;
-  if(k==6||k==7||k==8||k==10||k==11)continue;
+  if(k==6||k==7||k==8||k==10||k==11||k==MIRROR)continue;
   eligible++;
   bool vary=false;
   int x=i%W,y=i/W;
@@ -562,7 +570,7 @@ struct Viewport {
  V background={62,62,62}; // display RGB, 0..255
 };
 static Viewport vp;
-// Optional viewport-only sidecar; k.bin stays compatible with the other modes.
+// Optional static V2 sidecar; k.bin stays compatible with the other modes.
 struct UV {float u,v;};
 struct MapBinding {int map=-1; U first=0; vector<UV> uv;};
 struct ViewMap {
@@ -607,9 +615,10 @@ static void loadMaps(){
  }
  fclose(f);
 }
-static V viewportColor(const Ray &r,V p,V n){
+static V surfaceColor(const Ray &r,V p,V n){
  int id=ids[r.prim];
  M m=mats[id];
+ if(bindings.empty())return basecolor(m,p,n);
  const auto &entry=bindings[id];
  if(entry.map<0)return basecolor(m,p,n);
  const auto *q=&entry.uv[3*(r.prim-entry.first)];
@@ -619,52 +628,70 @@ static V viewportColor(const Ray &r,V p,V n){
 }
 struct FlatSample {
  V p,n,rgb;
- int id,pane;
+ int id,pane,mirror;
 };
 static FlatSample flatSample(float x,float y){
  Ray r=project(x,y);
  float remaining=r.f;
  rtcIntersect1(scene,&r,nullptr);
- int pane=-1;
- float transmission=1;
- V veil={};
- for(int layer=0;layer<8 && r.geom!=~0u;layer++){
+ int glassBounce=-1,pane=-1,firstMirror=-1,bounces=0,glassLayers=0;
+ V throughput=one,veil={},forward=view.forward;
+ while(r.geom!=~0u){
   int id=ids[r.prim];
   M m=mats[id];
-  if(m.tex!=6 && m.tex!=7)break;
-  // Keep the pane silhouette; attenuate detail behind it. Count a solid
-  // pane once, even when the ray crosses both faces of the same mesh.
-  if(id!=pane){
-   float alpha=m.tex==6?.55f:.32f;
-   veil=veil+m.col*(alpha*transmission);
-   transmission*=1-alpha;
+  V p=r.o+r.d*r.f;
+  if(m.tex==MIRROR){
+   if(bounces==MAX_MIRRORS)break;
+   if(!bounces)firstMirror=id;
+   ++bounces;
+   throughput=throughput*m.col*m.spec;
+   V n=planeNormal(r);
+   forward=reflected(forward,n);
+   remaining=500;
+   r=mirrorRay(r,p,n,remaining);
+   continue;
+  }
+  if((m.tex!=6 && m.tex!=7)||glassLayers++>=8)break;
+  // Count each slab once per leg. Re-crossing it after reflection
+  // attenuates the return path too.
+  if(id!=pane || glassBounce!=bounces){
+   float alpha=.32f;
+   if(m.tex==6){
+    V tangent=planeNormal(r).cross(up).unit();
+    alpha=.55f+.16f*cosf(p.dot(tangent)*490.f);
+   }
+   veil=veil+throughput*m.col*alpha;
+   throughput=throughput*(1-alpha);
    pane=id;
+   glassBounce=bounces;
   }
   remaining-=r.f+.00025f;
   if(remaining<=.00018f){r.geom=~0u;break;}
-  r=cast(r.o+r.d*(r.f+.00025f),r.d,remaining);
+  r=cast(p+r.d*.00025f,r.d,remaining);
  }
- auto encode=[&](float v,float tint){
-  return 255*powf(sat(v*transmission+tint),1.f/2.2f);
+ auto display=[&](V c){
+  V v=c*throughput+veil;
+  auto encode=[](float x){return 255*powf(sat(x),1.f/2.2f);};
+  return V{encode(v.x),encode(v.y),encode(v.z)};
  };
  if(r.geom==~0u){
-  auto bg=[&](float v,float t){return encode(powf(v/255,2.2f),t);};
-  V b=vp.background;
-  return {{},{},{bg(b.x,veil.x),bg(b.y,veil.y),bg(b.z,veil.z)},-1,pane};
+  V b=vp.background/255.f;
+  return {{},{},display({powf(b.x,2.2f),powf(b.y,2.2f),powf(b.z,2.2f)}),-1,pane,firstMirror};
  }
  int id=ids[r.prim];
  V p=r.o+r.d*r.f,n=normal(r);
  M m=mats[id];
- V c=viewportColor(r,p,n);
- // Uniform per planar face. Avoid screen-space gradients on long walls.
- float facing=panorama()?0.5f:fabsf(n.dot(view.forward));
+ V c=m.tex==MIRROR ? m.col*.18f : surfaceColor(r,p,n);
+ // A planar reflection has its own virtual viewing direction.
+ float facing=panorama()?0.5f:fabsf(n.dot(forward));
  float tone=m.tex==8?1.f:1.f-vp.contrast*sat(1.f-facing-.55f*n.z);
- return {p,n,V{encode(c.x,veil.x),encode(c.y,veil.y),encode(c.z,veil.z)}*tone,id,pane};
+ return {p,n,display(c)*tone,id,pane,firstMirror};
 }
 
 static float flatEdge(const FlatSample &a,const FlatSample &b){
+ if(a.mirror!=b.mirror)return 1;
  if(a.pane!=b.pane)return 1;
- float strength=a.pane<0?1.f:.46f;
+ float strength=a.pane>=0?.46f:(a.mirror>=0?.68f:1.f);
  if(a.id!=b.id)return strength;
  if(a.id<0)return 0;
  // Plane separation, not raw depth: avoid lines across sloping surfaces.
@@ -681,7 +708,8 @@ static void viewportFrame(const char *path){
  const float halfWidth=vp.width*aa*.5f;
  const int radius=halfWidth>0?max(6,int(ceilf(halfWidth))):0;
  vector<unsigned char> rgb(W*H*3);
- #pragma omp parallel
+ long long total=0,missed=0,capped=0;
+ #pragma omp parallel reduction(+:total,missed,capped)
  {
   vector<FlatSample> rows(w*(strip*aa+2*radius));
   #pragma omp for schedule(dynamic)
@@ -694,6 +722,11 @@ static void viewportFrame(const char *path){
     V c={};
     for(int sy=y*aa;sy<(y+1)*aa;sy++)for(int sx=x*aa;sx<(x+1)*aa;sx++){
      const auto &a=rows[(sy-top)*w+sx];
+     if(a.mirror>=0){
+      ++total;
+      if(a.id<0)++missed;
+      else if(mats[a.id].tex==MIRROR)++capped;
+     }
      auto edge=[&](int dx,int dy){
       if(sy+dy<0||sy+dy>=h)return 0.f;
       int q=sx+dx;
@@ -723,6 +756,10 @@ static void viewportFrame(const char *path){
     rgb[i]=lroundf(c.x);rgb[i+1]=lroundf(c.y);rgb[i+2]=lroundf(c.z);
    }
   }
+ }
+ if(any_of(mats.begin(),mats.end(),[](M m){return m.tex==MIRROR;})){
+  FILE *log=fopen((string(path)+".mirrors").c_str(),"w");
+  if(!log || fprintf(log,"%lld %lld %lld\n",total,missed,capped)<0 || fclose(log))exit(6);
  }
  FILE* fp=fopen(path,"wb");
  if(!fp || fprintf(fp,"P6\n%d %d\n255\n",W,H)<0 || fwrite(rgb.data(),1,rgb.size(),fp)!=rgb.size() || fclose(fp))exit(6);
@@ -754,7 +791,7 @@ void frame(int f,const char* path){
   Pixel &p=buf[i];p.z=r.f;p.a=1;p.id=-1;
   if(r.geom!=~0u){
    p.id=ids[r.prim];p.n=normal(r);int k=mats[p.id].tex;
-   if(k!=11&&k!=6&&k!=7&&k!=10&&k!=8){
+   if(k!=11&&k!=6&&k!=7&&k!=10&&k!=8&&k!=13){
 #ifdef RENDER_BOB
     if(realistic)irradiance[i]=daylightIrradiance(r.o+r.d*r.f,p.n,i+19727u,pilot);
     else
@@ -792,7 +829,7 @@ void frame(int f,const char* path){
  for(int y=0;y<H;y++)for(int x=0;x<W;x++){
   int i=y*W+x;auto &p=buf[i];
   auto edge=[&](int k){return k>=0&&k<size&&(buf[k].id!=p.id||fabsf(buf[k].z-p.z)>.017f||buf[k].n.dot(p.n)<.978f);};
-  bool aa=(p.id>=0&&(mats[p.id].tex==6||mats[p.id].tex==7||mats[p.id].tex==5||mats[p.id].tex==4))
+  bool aa=(p.id>=0&&(mats[p.id].tex==6||mats[p.id].tex==7||mats[p.id].tex==5||mats[p.id].tex==4||mats[p.id].tex==13))
           ||edge(horizontal(i,x,-1))||edge(horizontal(i,x,1))||edge(i-W)||edge(i+W);
   int samples=aa?4:1;V c={};
   for(int j=0;j<samples;j++){
@@ -890,7 +927,7 @@ int main(int argc,char** argv){
  static_assert(sizeof(BobView)==76);
  int index=0;
  build(0);
- if(viewport)loadMaps();
+ if(!partIds && !serve)loadMaps();
  fprintf(stderr,"static scene ready\n");
  while(fread(&view,sizeof view,1,stdin)==1){
   if(serve&&fread(&ns,sizeof ns,1,stdin)!=1)return 2;
