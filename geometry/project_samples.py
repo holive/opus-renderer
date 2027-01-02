@@ -24,8 +24,9 @@ def patches(labels, names, patterns, image, scale):
         name = names[index-1]
         if region is None:
             continue
-        keys = [k for k in patterns if fnmatchcase(name, k)]
-        if not keys:
+        # As in overrides(), the last matching rule owns the part.
+        key = next((k for k in reversed(patterns) if fnmatchcase(name, k)), None)
+        if key is None:
             continue
         mask = labels[region] == index
         dist = distance_transform_cdt(np.pad(mask, 1), metric='chessboard')
@@ -36,9 +37,8 @@ def patches(labels, names, patterns, image, scale):
         x, y = j-1+region[1].start, i-1+region[0].start
         half = int(radius*.65)
         box = [round(float(n)*s) for n,s in zip((x-half,y-half,x+half,y+half), scale*2)]
-        for key in keys:
-            if radius > selected.get(key, (0,))[0]:
-                selected[key] = radius, dict(image=image, box=box, part=name)
+        if radius > selected.get(key, (0,))[0]:
+            selected[key] = radius, dict(image=image, box=box, part=name)
     return {key: pair[1] for key,pair in selected.items()}
 
 
@@ -73,9 +73,10 @@ def project(config, folder, glb):
                                     input=struct.pack('<16f3i', *params, w,h,0),
                                     stdout=subprocess.PIPE)
             labels = np.frombuffer(result.stdout, '<i4').reshape(h,w)
-            visible = patches(labels, names, needed, image, (width/w,height/h))
+            visible = patches(labels, names, config['objects'], image, (width/w,height/h))
             for pattern, sample in visible.items():
-                needed[pattern].append(sample)
+                if pattern in needed:
+                    needed[pattern].append(sample)
     for pattern,samples in needed.items():
         if not samples:
             raise ValueError(f'No clear view of {pattern}. Supply manual samples.')

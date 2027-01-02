@@ -132,6 +132,14 @@ class MirrorTest(unittest.TestCase):
             args.materials.write_text(json.dumps(palette))
             self.assertEqual(overrides(args.materials, {'mirror'})['mirror'][3:], (.92, 13))
 
+    def test_wildcard_does_not_sample_a_larger_mirror(self):
+        from project_samples import patches
+        labels = np.ones((64, 100), dtype=np.int32)
+        labels[:, :72] = 2
+        rules = {'*': {}, 'Door*': {'finish': 'mirror'}}
+        samples = patches(labels, ['Panel', 'Door01'], rules, 'ref.png', (1, 1))
+        self.assertEqual(samples['*']['part'], 'Panel')
+
     def test_metal_stays_opaque(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
