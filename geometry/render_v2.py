@@ -113,7 +113,7 @@ def write_cache(work, doc, binary, finishes, *, styles=None):
     return count
 
 
-def surface_maps(work, doc, binary, overrides_by_name):
+def surface_maps(work, doc, binary, overrides_by_name, manifest):
     """Read Bob's embedded RGB maps and split UVs in write_cache triangle order."""
     import io
     nodes = [node for node in doc['nodes'] if 'mesh' in node]
@@ -143,9 +143,13 @@ def surface_maps(work, doc, binary, overrides_by_name):
             if node['name'] in overrides_by_name:
                 continue
             prim, = doc['meshes'][node['mesh']]['primitives']
-            pbr = doc['materials'][prim['material']]['pbrMetallicRoughness']
+            src = doc['materials'][prim['material']]
+            pbr = src['pbrMetallicRoughness']
             ref = pbr.get('baseColorTexture')
             if ref is None:
+                continue
+            kind = material(src)[-1]
+            if kind == FINISH['glass'] or (kind == FINISH['light'] and manifest['quality'] != 'viewport'):
                 continue
             texture = doc['textures'][ref['index']]
             if ref.get('texCoord', 0) != 0 or 'extensions' in ref or 'sampler' in texture:
@@ -154,7 +158,11 @@ def surface_maps(work, doc, binary, overrides_by_name):
             if source not in maps:
                 img = doc['images'][source]
                 with Image.open(io.BytesIO(buffer(img['bufferView'])), formats=['PNG','JPEG']) as image:
-                    pixels += image.width*image.height
+                    size = image.width*image.height
+                    if pixels + size > 32_000_000 and manifest['quality'] != 'viewport':
+                        manifest.setdefault('textureBudgetFallback', []).append(node['name'])
+                        continue
+                    pixels += size
                     if pixels > 32_000_000 or image.mode != 'RGB':
                         raise ValueError('Expected opaque RGB maps, at most 32 megapixels in total')
                     maps[source] = len(maps)
@@ -374,7 +382,7 @@ def render(args):
         mirrors = sorted(name for name, style in styles.items() if style[-1] == FINISH['mirror'])
         if mirrors:
             manifest['mirrorParts'] = mirrors
-        manifest['texturedParts'] = surface_maps(work, doc, binary, styles)
+        manifest['texturedParts'] = surface_maps(work, doc, binary, styles, manifest)
         if args.quality == 'viewport':
             command.extend(map(str, [width, contrast, *bytes.fromhex(background[1:])]))
             manifest.update(edgeWidth=width, faceContrast=contrast, background=background,

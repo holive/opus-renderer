@@ -154,6 +154,27 @@ class MirrorTest(unittest.TestCase):
                 self.assertEqual(r, g)
                 self.assertEqual(g, b)
 
+    def test_texture_budget_and_emission(self):
+        from bob_review import read_glb
+        from render_v2 import surface_maps
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            doc, data = read_glb(fixture(root).glb)
+            # Two independent 4K maps exceed the combined 32 MP budget.
+            image = BytesIO()
+            Image.new('RGB', (4096,4096), 'red').save(image, 'PNG')
+            doc['bufferViews'][doc['images'][0]['bufferView']] = dict(buffer=0, byteOffset=len(data), byteLength=image.tell())
+            data = bytes(data) + image.getvalue()
+            doc['images'] *= 2
+            doc['textures'].append(dict(source=1))
+            doc['meshes'][0]['primitives'][0]['attributes']['TEXCOORD_0'] = 5
+            doc['materials'][0]['pbrMetallicRoughness']['baseColorTexture'] = dict(index=1)
+            report = dict(quality='studio')
+            self.assertEqual(surface_maps(root, doc, data, {}, report), ['mirror'])
+            self.assertEqual(report['textureBudgetFallback'], ['marker'])
+            doc['materials'][0]['emissiveFactor'] = [1,1,1]
+            self.assertEqual(surface_maps(root, doc, data, {}, dict(quality='realistic')), ['marker'])
+
     def test_reflectivity_validation(self):
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp)/'invalid.json'

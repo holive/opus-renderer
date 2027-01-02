@@ -132,7 +132,7 @@ The standalone default `--quality realistic` simulates daylight and approximates
 
 - `--quality viewport` draws visible contours with 16 coverage samples per pixel, flat material colors and straight-through tinted glass. It skips shadows and film effects. Only explicit mirrors trace reflections. Lighting sample counts and daylight direction have no effect.
 - Viewport options include `--edge-width 1` (0–3 pixels), `--face-contrast 0.12` (0–1, zero for identical face tones) and `--background '#3e3e3e'`.
-- Static V2 accepts Bob's embedded opaque RGB PNG/JPEG maps with packed float TEXCOORD_0 and default repeat sampling, up to 32 megapixels in total. A palette override replaces the entire finish for that part. Check `texturedParts` in the manifest.
+- Static V2 accepts Bob's embedded opaque RGB PNG/JPEG maps with packed float TEXCOORD_0 and default repeat sampling, up to 32 megapixels in total. A palette override replaces the entire finish for that part. Check `texturedParts` in the manifest. When a map exceeds the remaining 32 MP budget, studio and realistic use the base material for that part and list it in `textureBudgetFallback`. Viewport retains its strict size check.
 
 [Local Scout preview](../scout/README.md#local-v2-preview) keeps the scene in memory as you move the camera. To render saved shots, open the exact GLB in Scout Web and export its camera JSON.
 
