@@ -1,4 +1,4 @@
-"""Reuse the two Linux Bob executables. Scene data always lives in the job folder."""
+"""Reuse the Linux or macOS Bob executables. Scene data always lives in the job folder."""
 import fcntl
 import hashlib
 import os
@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import stat
 import subprocess
+import sys
 
 ROOT = Path(__file__).resolve().parent
 FLAGS = ('-std=c++17', '-O3', '-fopenmp')
@@ -27,10 +28,16 @@ def _key(compiler, command, sources):
     env = tuple(os.getenv(k) for k in ('PATH', 'GCC_EXEC_PREFIX', 'COMPILER_PATH',
                                         'CPATH', 'CPLUS_INCLUDE_PATH', 'LIBRARY_PATH',
                                         'LD_LIBRARY_PATH', 'LD_PRELOAD'))
-    tools = [compiler, query('-print-prog-name=cc1plus')]
-    tools += [query('-print-file-name=' + lib) for lib in (EMBREE, 'libgomp.so', 'libstdc++.so')]
-    inputs = (command, env, os.uname().machine, query('-dumpmachine'), query('-dumpfullversion'),
-              [identity(tool) for tool in tools])
+    if sys.platform == 'darwin':
+        tools = [compiler, *[p for p in command if str(p).endswith('.dylib')]]
+        inputs = (command, env, os.uname().machine, query('--version'),
+                  os.getenv('SDKROOT'), os.getenv('MACOSX_DEPLOYMENT_TARGET'),
+                  [identity(tool) for tool in tools])
+    else:
+        tools = [compiler, query('-print-prog-name=cc1plus')]
+        tools += [query('-print-file-name=' + lib) for lib in (EMBREE, 'libgomp.so', 'libstdc++.so')]
+        inputs = (command, env, os.uname().machine, query('-dumpmachine'), query('-dumpfullversion'),
+                  [identity(tool) for tool in tools])
     key = hashlib.sha256(repr(inputs).encode())
     for path in sources:
         key.update(hashlib.sha256(path.read_bytes()).digest())
@@ -67,11 +74,24 @@ def build_native(target, work):
     """Place a private executable in work, falling back to the normal build on cache errors."""
     source = {'render': ROOT.parent / 'render.cpp', 'clay': ROOT / 'clay.cpp'}[target]
     sources = [source, ROOT / 'bob_v2.hpp'] if target == 'render' else [source]
-    compiler = shutil.which('g++') or 'g++'
-    command = [compiler, *FLAGS]
+    if sys.platform == 'darwin':
+        # Apple Clang uses Homebrew's OpenMP headers and runtime. Keep FP
+        # contraction disabled to match the generic Linux x86-64 build.
+        prefix = os.getenv('HOMEBREW_PREFIX') or ('/opt/homebrew' if os.uname().machine == 'arm64'
+                                                   else '/usr/local')
+        opt = Path(prefix) / 'opt'
+        compiler = shutil.which('clang++') or 'clang++'
+        command = [compiler, *[f for f in FLAGS if f != '-fopenmp'],
+                   '-ffp-contract=off', '-Xpreprocessor', '-fopenmp',
+                   '-I', opt / 'libomp/include']
+        libraries = [opt / 'libomp/lib/libomp.dylib', opt / 'embree/lib/libembree4.4.dylib']
+    else:
+        compiler = shutil.which('g++') or 'g++'
+        command = [compiler, *FLAGS]
+        libraries = ['-l:' + EMBREE]
     if target == 'render':
         command.append('-DRENDER_BOB')
-    command.extend([source, '-l:' + EMBREE, '-o'])
+    command.extend([source, *libraries, '-o'])
     output = work / target
 
     def compile_job():
