@@ -42,6 +42,40 @@ python3 geometry/export_glb.py projects/room/project.json --out projects/room/sc
 
 The exporter verifies that each solid is closed and has positive volume. It embeds the reference and plan cameras without rendering. Choose a new filename for each revision. Keep the inputs local and deliver only the GLB. Stop here unless the user requests a review, evaluation or another output.
 
+### Base-color maps in a Bob GLB
+
+To inspect a finish at scale, add an optional `base_color_maps` object to the Bob project before export. Use exact solid names from the pipe. For example, two doors can share one image.
+
+```json
+{
+  "base_color_maps": {
+    "left":  {"file": "wood.png", "size_m": [0.30, 0.30]},
+    "right": {"file": "wood.png", "size_m": [0.30, 0.30], "rotation_deg": 90}
+  }
+}
+```
+
+- Use an authorized still PNG or JPEG in the project directory or its subdirectories, at most 4,096 pixels per side. Use relative paths. The exporter applies EXIF orientation, drops alpha and metadata, and embeds one RGB PNG per resolved path. No image URL or path is included.
+- `size_m` gives the physical width and height of one repeat in metres. Set both values above zero. `rotation_deg` defaults to zero. Positive angles rotate the image clockwise as viewed from outside the face. The texture repeats from the top left of the projected part bounds.
+- Mapping uses a box projection on the dominant project axis of each triangle. On a front facing −Y, U runs along +X and V along −Z. On the top, U runs along +X and V along −Y. This works best for axis-aligned panels. Curved, beveled and angled surfaces can show seams or stretching. There is no custom UV unwrap.
+- glTF multiplies base color by the Bob material's color factor. Use white for untinted maps. Other material properties remain unchanged. Keep `glass_parts` out of the mapping. Unknown and glass part names fail the export.
+- Each mapped mesh gains `TEXCOORD_0` (eight bytes per vertex) and a PBR `baseColorTexture`. Unmapped parts keep their original materials. Without maps the exporter takes its original path. Changing a map changes the GLB's ID. Re-export Scout cameras for that revision.
+
+| Path | Result |
+| --- | --- |
+| glTF 2.0 viewer with PBR support | Embedded color maps, tested in Chrome with Three.js GLTFLoader. |
+| Scout Web in this repository | The loader strips images for clay inspection. Camera selection and glazing remain available. |
+| Native clay and V2 | Clay reads geometry. V2 uses Bob material factors or palette overrides and does not sample the maps. |
+
+Generate a reproducible control using a new directory and run the export tests from the repository root.
+
+```bash
+python3 geometry/test_textures.py --control projects/texture-control
+python3 -m unittest discover -s geometry -p test_textures.py
+```
+
+Open `projects/texture-control/textured.glb` at `CAM_REF_01`. The left door has vertical stripes and the right door has horizontal stripes. The blue drawer has no map. The glass pane sits above both doors. The control used 7,580 bytes for `plain.glb` and 8,944 bytes for `textured.glb` (+1,364 bytes, 18.0%) with one shared 96 × 96 PNG. Actual size depends on the compressed maps and vertex count. Keep the final file within the viewer's limit (100 MB for Scout Web).
+
 ## Full clay review
 
 For a requested review, install g++ with OpenMP, Embree 4 (`libembree4.so.4`), ImageMagick, Bash and Fontconfig. Add `CAM_FRONT` (2004 × 1002) and `CAM_LEFT`, `CAM_RIGHT`, `CAM_DETAIL` (1000 × 752 each) to `project.json`. Set `detail` to the board caption.

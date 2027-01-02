@@ -72,6 +72,9 @@ def intake(source):
     if 'pipe' in data:
         if 'frame' in data or 'glass_materials' in data:
             raise ValueError('Bob projects require a static pose and glass panes listed by part name.')
+        if 'base_color_maps' in data:
+            from glb_textures import mappings
+            common['base_color_maps'] = mappings(data['base_color_maps'], source.parent.resolve())
         return dict(**common, pipe=str((source.parent / data['pipe']).resolve()),
                     cameras=data['cameras'], glass_materials=data.get('glass_parts', []))
     return dict(**common, blend=str((source.parent / data['blend']).resolve()),

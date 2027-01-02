@@ -226,6 +226,9 @@ def build_scene(job, work, views):
     if panes - meshes.keys() or panes == meshes.keys():
         raise ValueError('Check the names of the glass panes')
     print(f'Bob: {len(meshes)} solids. Glass panes: {len(panes)}.', flush=True)
+    if job.get('base_color_maps'):
+        from glb_textures import embed
+        binary = embed(doc, binary, meshes, panes, job['base_color_maps'])
     scout_scene(doc, binary, panes, views, work / 'scene.glb')
     return parts, meshes, panes
 
