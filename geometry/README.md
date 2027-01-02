@@ -226,3 +226,7 @@ CLAY_PARITY=1 python3 -m unittest discover -s geometry -v
 The full suite rebuilds the [reference kitchen](fixtures/kitchen_reference.py), checks visible IDs and compares the six bounds of all 672 boxes within 0.01 mm. For every camera, more than 90% of strong Workbench edges must fall within three pixels of a clay edge, and more than 85% must match in the other direction. A 12-pixel shift tests whether the comparison catches misalignment.
 
 Other tests reopen the cabinet in Blender, check glass visibility and overlays, and verify floor plan clipping. V2 tests locate colored markers in rendered images, check portrait framing and material overrides, and reject incompatible inputs. The [kitchen film](../docs/guide.md#kitchen-film) still uses the root `k.bin`.
+
+### Incremental output for local galleries
+
+Use `--incremental` with a Scout JSON containing only the pending views. The scene and acceleration structure are built once. The output directory receives `plan.json` before rendering. A single encoder overlaps PNG compression with rendering the next camera, publishing each PNG by atomic rename. Consumers can verify each completed PNG against the plan and keep it after a later failure. The final `manifest.json` appears only on success. Use a fresh output directory for each attempt. Without this option, directory publication remains atomic for the whole batch.

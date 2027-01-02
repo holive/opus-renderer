@@ -4,6 +4,7 @@ from fnmatch import fnmatchcase
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
 import struct
@@ -191,6 +192,49 @@ def validate_daylight(daylight):
     return daylight
 
 
+def incremental(command, stream, work, out, manifest):
+    """Keep complete PNGs visible if a later shot fails. Publish the manifest last."""
+    from concurrent.futures import ThreadPoolExecutor
+    out.mkdir(exist_ok=True)
+    (work/'plan.json').write_text(json.dumps(manifest))
+    (work/'plan.json').rename(out/'plan.json')
+    shots = manifest['shots']
+
+    def encode(index):
+        shot = shots[index-1]
+        path = work/shot['file']
+        with Image.open(work/f'{index}.ppm') as image:
+            if image.size != (shot['width'], shot['height']):
+                raise ValueError('Unexpected frame dimensions')
+            image.save(path)
+        path.rename(out/shot['file'])
+        (work/f'{index}.ppm').unlink()
+
+    with ThreadPoolExecutor(max_workers=1) as encoder:
+        with subprocess.Popen(command, cwd=work, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              env=dict(os.environ, BOB_FRAME_EVENTS='1')) as proc:
+            try:
+                proc.stdin.write(stream)
+                proc.stdin.close()
+                pending = []
+                for line in proc.stdout:
+                    index = len(pending)+1
+                    if index > len(shots) or line != f'{index}\n'.encode():
+                        raise ValueError('Invalid V2 frame event')
+                    pending.append(encoder.submit(encode, index))
+                if proc.wait():
+                    raise subprocess.CalledProcessError(proc.returncode, command)
+                for future in pending:
+                    future.result()
+                if len(pending) != len(shots):
+                    raise ValueError('Missing V2 frames')
+            except BaseException:
+                proc.kill()
+                raise
+    (work/'manifest.json').write_text(json.dumps(manifest))
+    (work/'manifest.json').rename(out/'manifest.json')
+
+
 def render(args):
     validate_daylight(args.daylight)
     panorama = getattr(args, 'panorama', False)
@@ -232,20 +276,35 @@ def render(args):
         work = Path(folder)
         count = write_cache(work, doc, binary, args.materials)
         exe = build_native('render', work)
-        subprocess.run([exe, str(args.samples), args.quality, *map(str, args.daylight),
-                        str(int(not args.uniform))], input=stream, cwd=work, check=True)
-        staged = work/'result'
-        staged.mkdir()
-        for index, shot in enumerate(shots, 1):
-            with Image.open(work/f'{index}.ppm') as image:
-                if image.size != (shot['width'],shot['height']):
-                    raise ValueError('Unexpected frame dimensions')
-                image.save(staged/shot['file'])
         manifest = dict(sceneId=scene_id, parts=len(doc['meshes']), triangles=count, shots=shots,
                         quality=args.quality, samples=args.samples, daylight=args.daylight,
                         adaptive=args.quality=='realistic' and not args.uniform and args.samples>=8)
         if panorama:
             manifest['projection'] = 'equirectangular'
+        command = [exe, str(args.samples), args.quality, *map(str, args.daylight), str(int(not args.uniform))]
+        if getattr(args, 'incremental', False):
+            incremental(command, stream, work, out, manifest)
+            print(out/'manifest.json')
+            return
+        subprocess.run(command, input=stream, cwd=work, check=True)
+        staged = work/'result'
+        staged.mkdir()
+        def save_frame(index):
+            shot = shots[index-1]
+            with Image.open(work/f'{index}.ppm') as image:
+                if image.size != (shot['width'],shot['height']):
+                    raise ValueError('Unexpected frame dimensions')
+                image.save(staged/shot['file'])
+        # Encode independent views together, bounding decoded pixel buffers.
+        jobs = min(len(shots), 3, max(1, 12_000_000 // max(s['width']*s['height'] for s in shots)))
+        indices = range(1, len(shots)+1)
+        if jobs == 1:
+            for index in indices:
+                save_frame(index)
+        else:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=jobs) as pool:
+                list(pool.map(save_frame, indices))
         (staged/'manifest.json').write_text(json.dumps(manifest, indent=2, ensure_ascii=False)+'\n')
         staged.rename(out)
     print(out/'manifest.json')
@@ -266,6 +325,8 @@ def main():
     parser.add_argument('--quality', choices=['studio','realistic'], default='realistic')
     parser.add_argument('--daylight', type=float, nargs=3, default=[.72,-.49,.24],
                         metavar=('X','Y','Z'), help='Direction toward daylight in world coordinates')
+    parser.add_argument('--incremental', action='store_true',
+                        help='Atomically publish PNGs as they finish, preserving them on partial failure')
     parser.add_argument('--uniform', action='store_true', help='Disable adaptive irradiance sampling')
     args=parser.parse_args()
     try:

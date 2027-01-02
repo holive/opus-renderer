@@ -500,7 +500,7 @@ static bool adaptive=true;
 // to it until every worker has finished comparing adjacent estimates.
 static void refineLight(const vector<Pixel>& buf,vector<V>& light,vector<V>& scratch,int pilot){
  long refined=0,eligible=0;
- #pragma omp parallel for schedule(dynamic,4) reduction(+:refined,eligible)
+ #pragma omp parallel for schedule(dynamic,256) reduction(+:refined,eligible)
  for(int i=0;i<W*H;i++){
   scratch[i]=light[i];
   const Pixel& p=buf[i];
@@ -517,7 +517,8 @@ static void refineLight(const vector<Pixel>& buf,vector<V>& light,vector<V>& scr
    }
   }
   if(!vary)continue;
-  Ray r=primary(x+.5f,y+.5f);
+  // The pilot already found the center depth and normal. Only reconstruct the ray.
+  Ray r=project(x+.5f,y+.5f);
   V extra=daylightIrradiance(r.o+r.d*p.z,p.n,i+972173u,ns-pilot);
   scratch[i]=mix(light[i],extra,float(ns-pilot)/ns);
   refined++;
@@ -729,6 +730,10 @@ int main(int argc,char** argv){
   }
   auto name=to_string(++index)+".ppm";
   frame(0,serve?nullptr:name.c_str());
+  // Signal completion only after frame() has closed the PPM.
+  if(!serve && getenv("BOB_FRAME_EVENTS")){
+   if(printf("%d\n",index)<0 || fflush(stdout))return 6;
+  }
  }
  rtcReleaseScene(scene);
  rtcReleaseDevice(device);

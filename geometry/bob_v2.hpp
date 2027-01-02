@@ -8,7 +8,7 @@ struct BobView {
 };
 static BobView view;
 
-static Ray primary(float x, float y) {
+static Ray project(float x, float y) {
     if (view.spherical()) {
         constexpr float pi=3.14159265358979323846f;
         float lon=2*pi*(x/view.width-.5f), lat=pi*(.5f-y/view.height);
@@ -16,7 +16,6 @@ static Ray primary(float x, float y) {
         V d=horizontal*cosf(lat)+view.up*sinf(lat);
         // Clip radially, including rays behind the original camera.
         Ray r={view.eye,view.nearClip,d,0,500,~0u,0,0,{},0,0,0,~0u};
-        rtcIntersect1(scene,&r,nullptr);
         return r;
     }
     V delta = view.right * (x/view.width - .5f + view.shiftX)
@@ -27,6 +26,11 @@ static Ray primary(float x, float y) {
     // Ray distance differs from the distance to the camera's near/far planes.
     float scale = 1.f/d.dot(view.forward);
     Ray r = {o,view.nearClip*scale,d,0,500*scale,~0u,0,0,{},0,0,0,~0u};
+    return r;
+}
+
+static Ray primary(float x, float y) {
+    Ray r=project(x,y);
     rtcIntersect1(scene,&r,nullptr);
     return r;
 }
