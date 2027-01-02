@@ -555,6 +555,180 @@ static void filterLight(const vector<Pixel>& buf,vector<V>& light,vector<V>& scr
 }
 #endif
 
+#ifdef RENDER_BOB
+// Static review mode. No light, AO, lens effects or film curve.
+struct Viewport {
+ float width=1, contrast=.12f;
+ V background={62,62,62}; // display RGB, 0..255
+};
+static Viewport vp;
+// Optional viewport-only sidecar; k.bin stays compatible with the other modes.
+struct UV {float u,v;};
+struct MapBinding {int map=-1; U first=0; vector<UV> uv;};
+struct ViewMap {
+ int w,h;
+ vector<unsigned char> pixels;
+ V lookup(float u,float v)const{
+  float x=frac(u)*w-.5f,y=frac(v)*h-.5f;
+  int i=floorf(x),j=floorf(y);
+  auto pixel=[&](int a,int b){
+   const auto *p=&pixels[3*(((b+h)%h)*w+(a+w)%w)];
+   return V{float(p[0]),float(p[1]),float(p[2])}/255;
+  };
+  V c=mix(mix(pixel(i,j),pixel(i+1,j),x-i),
+          mix(pixel(i,j+1),pixel(i+1,j+1),x-i),y-j);
+  return {powf(c.x,2.2f),powf(c.y,2.2f),powf(c.z,2.2f)};
+ }
+};
+static vector<ViewMap> maps;
+static vector<MapBinding> bindings;
+static void loadMaps(){
+ bindings.resize(parts.size());
+ U first=0;
+ for(size_t i=0;i<parts.size();i++){
+  bindings[i].first=first;
+  first+=parts[i].tri.size();
+ }
+ FILE* f=fopen("viewport.bin","rb");
+ if(!f)return;
+ for(;;){
+  int part,a,b;rd(f,part);rd(f,a);rd(f,b);
+  if(part==-2)break;
+  if(part==-1){
+   if(a<=0||b<=0||1LL*a*b>32000000)exit(2);
+   maps.push_back({a,b,{}});
+   rd(f,maps.back().pixels,a*b*3);
+  }else{
+   if(part<0||size_t(part)>=parts.size()||a<0||size_t(a)>=maps.size()||
+      size_t(b)!=parts[part].tri.size()*3)exit(2);
+   bindings[part].map=a;
+   rd(f,bindings[part].uv,b);
+  }
+ }
+ fclose(f);
+}
+static V viewportColor(const Ray &r,V p,V n){
+ int id=ids[r.prim];
+ M m=mats[id];
+ const auto &entry=bindings[id];
+ if(entry.map<0)return basecolor(m,p,n);
+ const auto *q=&entry.uv[3*(r.prim-entry.first)];
+ float w=1-r.u-r.v;
+ return m.col*maps[entry.map].lookup(q[0].u*w+q[1].u*r.u+q[2].u*r.v,
+                                    q[0].v*w+q[1].v*r.u+q[2].v*r.v);
+}
+struct FlatSample {
+ V p,n,rgb;
+ int id,pane;
+};
+static FlatSample flatSample(float x,float y){
+ Ray r=project(x,y);
+ float remaining=r.f;
+ rtcIntersect1(scene,&r,nullptr);
+ int pane=-1;
+ float transmission=1;
+ V veil={};
+ for(int layer=0;layer<8 && r.geom!=~0u;layer++){
+  int id=ids[r.prim];
+  M m=mats[id];
+  if(m.tex!=6 && m.tex!=7)break;
+  // Keep the pane silhouette; attenuate detail behind it. Count a solid
+  // pane once, even when the ray crosses both faces of the same mesh.
+  if(id!=pane){
+   float alpha=m.tex==6?.55f:.32f;
+   veil=veil+m.col*(alpha*transmission);
+   transmission*=1-alpha;
+   pane=id;
+  }
+  remaining-=r.f+.00025f;
+  if(remaining<=.00018f){r.geom=~0u;break;}
+  r=cast(r.o+r.d*(r.f+.00025f),r.d,remaining);
+ }
+ auto encode=[&](float v,float tint){
+  return 255*powf(sat(v*transmission+tint),1.f/2.2f);
+ };
+ if(r.geom==~0u){
+  auto bg=[&](float v,float t){return encode(powf(v/255,2.2f),t);};
+  V b=vp.background;
+  return {{},{},{bg(b.x,veil.x),bg(b.y,veil.y),bg(b.z,veil.z)},-1,pane};
+ }
+ int id=ids[r.prim];
+ V p=r.o+r.d*r.f,n=normal(r);
+ M m=mats[id];
+ V c=viewportColor(r,p,n);
+ // Uniform per planar face. Avoid screen-space gradients on long walls.
+ float facing=panorama()?0.5f:fabsf(n.dot(view.forward));
+ float tone=m.tex==8?1.f:1.f-vp.contrast*sat(1.f-facing-.55f*n.z);
+ return {p,n,V{encode(c.x,veil.x),encode(c.y,veil.y),encode(c.z,veil.z)}*tone,id,pane};
+}
+
+static float flatEdge(const FlatSample &a,const FlatSample &b){
+ if(a.pane!=b.pane)return 1;
+ float strength=a.pane<0?1.f:.46f;
+ if(a.id!=b.id)return strength;
+ if(a.id<0)return 0;
+ // Plane separation, not raw depth: avoid lines across sloping surfaces.
+ V d=a.p-b.p;
+ if(a.n.dot(b.n)<.76604f || min(abs(a.n.dot(d)),abs(b.n.dot(d)))>.0015f)
+  return strength;
+ return 0;
+}
+
+static void viewportFrame(const char *path){
+ // A 4x4 grid integrates subpixel strokes. Limit memory to strips + halo.
+ constexpr int aa=4,strip=8;
+ const int w=W*aa,h=H*aa;
+ const float halfWidth=vp.width*aa*.5f;
+ const int radius=halfWidth>0?max(6,int(ceilf(halfWidth))):0;
+ vector<unsigned char> rgb(W*H*3);
+ #pragma omp parallel
+ {
+  vector<FlatSample> rows(w*(strip*aa+2*radius));
+  #pragma omp for schedule(dynamic)
+  for(int start=0;start<H;start+=strip){
+   int end=min(H,start+strip),top=max(0,start*aa-radius);
+   for(int y=top;y<min(h,end*aa+radius);y++)
+    for(int x=0;x<w;x++)
+     rows[(y-top)*w+x]=flatSample((x+.5f)/aa,(y+.5f)/aa);
+   for(int y=start;y<end;y++)for(int x=0;x<W;x++){
+    V c={};
+    for(int sy=y*aa;sy<(y+1)*aa;sy++)for(int sx=x*aa;sx<(x+1)*aa;sx++){
+     const auto &a=rows[(sy-top)*w+sx];
+     auto edge=[&](int dx,int dy){
+      if(sy+dy<0||sy+dy>=h)return 0.f;
+      int q=sx+dx;
+      if(q<0||q>=w){
+       if(!panorama())return 0.f;
+       q=(q+w)%w;
+      }
+      return flatEdge(a,rows[(sy+dy-top)*w+q]);
+     };
+     float ink=0;
+     for(int k=1;k<=ceilf(halfWidth);k++){
+      float l=edge(-k,0),r=edge(k,0),u=edge(0,-k),d=edge(0,k);
+      float opacity=max(max(l,r),max(u,d))*sat(halfWidth+1-k);
+      // On thin wires and foliage, don't black out the fill between two edges.
+      if((l && r)||(u && d))opacity*=.58f;
+      ink=max(ink,opacity);
+     }
+     if(ink>0){
+      // Fade crowded detail if both sides change within a 3-pixel span.
+      float crowd=max(min(edge(-6,0),edge(6,0)),min(edge(0,-6),edge(0,6)));
+      ink*=1.f-.45f*crowd;
+     }
+     c=c+a.rgb*(1.f-.985f*ink);
+    }
+    int i=(y*W+x)*3;
+    c=c/float(aa*aa);
+    rgb[i]=lroundf(c.x);rgb[i+1]=lroundf(c.y);rgb[i+2]=lroundf(c.z);
+   }
+  }
+ }
+ FILE* fp=fopen(path,"wb");
+ if(!fp || fprintf(fp,"P6\n%d %d\n255\n",W,H)<0 || fwrite(rgb.data(),1,rgb.size(),fp)!=rgb.size() || fclose(fp))exit(6);
+}
+#endif
+
 void frame(int f,const char* path){
  double start=omp_get_wtime();
 #ifdef RENDER_BOB
@@ -697,7 +871,14 @@ extern "C" void rtcReleaseDevice(P);
 int main(int argc,char** argv){
  bool serve=argc>1&&string(argv[1])=="--serve";
  bool partIds=argc==2&&string(argv[1])=="--part-ids";
- if(!partIds&&argc!=(serve?5:7))return 2;
+ bool viewport=!serve && argc>=3 && string(argv[2])=="viewport";
+ if(!partIds&&argc!=(serve?5:viewport?12:7))return 2;
+ if(viewport){
+  vp.width=atof(argv[7]);vp.contrast=atof(argv[8]);
+  vp.background={float(atof(argv[9])),float(atof(argv[10])),float(atof(argv[11]))};
+  if(!(vp.width>=0 && vp.width<=3 && vp.contrast>=0 && vp.contrast<=1))return 2;
+  for(int i=9;i<=11;i++)if(!(atof(argv[i])>=0 && atof(argv[i])<=255))return 2;
+ }
  if(!partIds){
  realistic=serve||string(argv[2])=="realistic";
  if(!serve){ns=atoi(argv[1]);adaptive=atoi(argv[6])!=0;}
@@ -709,6 +890,7 @@ int main(int argc,char** argv){
  static_assert(sizeof(BobView)==76);
  int index=0;
  build(0);
+ if(viewport)loadMaps();
  fprintf(stderr,"static scene ready\n");
  while(fread(&view,sizeof view,1,stdin)==1){
   if(serve&&fread(&ns,sizeof ns,1,stdin)!=1)return 2;
@@ -729,7 +911,8 @@ int main(int argc,char** argv){
    continue;
   }
   auto name=to_string(++index)+".ppm";
-  frame(0,serve?nullptr:name.c_str());
+  if(viewport)viewportFrame(name.c_str());
+  else frame(0,serve?nullptr:name.c_str());
   // Signal completion only after frame() has closed the PPM.
   if(!serve && getenv("BOB_FRAME_EVENTS")){
    if(printf("%d\n",index)<0 || fflush(stdout))return 6;

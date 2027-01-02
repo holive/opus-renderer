@@ -105,6 +105,65 @@ def write_cache(work, doc, binary, finishes):
     return count
 
 
+def viewport_maps(work, doc, binary, finishes):
+    """Read Bob's embedded RGB maps and split UVs in write_cache triangle order."""
+    import io
+    nodes = [node for node in doc['nodes'] if 'mesh' in node]
+    overrides_by_name = overrides(finishes, {node['name'] for node in nodes})
+    maps, bindings = {}, []
+    pixels = 0
+
+    def buffer(index):
+        view = doc['bufferViews'][index]
+        start, size = view.get('byteOffset', 0), view['byteLength']
+        if (view.get('buffer', 0) != 0 or 'byteStride' in view or
+                start < 0 or size < 0 or start + size > len(binary)):
+            raise ValueError('Invalid embedded texture buffer')
+        return memoryview(binary)[start:start+size]
+
+    def array(index, uv):
+        acc = doc['accessors'][index]
+        layout = ('VEC2', 5126) if uv else ('SCALAR', 5125)
+        if ((acc['type'], acc['componentType']) != layout or 'sparse' in acc
+                or not 0 < acc['count'] <= 9_000_000 or acc.get('byteOffset', 0) < 0):
+            raise ValueError('Expected packed Bob UVs and indices')
+        return np.frombuffer(buffer(acc['bufferView']), '<f4' if uv else '<u4',
+                             acc['count'] * (2 if uv else 1), acc.get('byteOffset', 0))
+
+    # A named palette override replaces the entire finish, including the map.
+    with (work/'viewport.bin').open('wb') as out:
+        for part, node in enumerate(nodes):
+            if node['name'] in overrides_by_name:
+                continue
+            prim, = doc['meshes'][node['mesh']]['primitives']
+            pbr = doc['materials'][prim['material']]['pbrMetallicRoughness']
+            ref = pbr.get('baseColorTexture')
+            if ref is None:
+                continue
+            texture = doc['textures'][ref['index']]
+            if ref.get('texCoord', 0) != 0 or 'extensions' in ref or 'sampler' in texture:
+                raise ValueError('Viewport expects the default Bob texture sampler and TEXCOORD_0')
+            source = texture['source']
+            if source not in maps:
+                img = doc['images'][source]
+                with Image.open(io.BytesIO(buffer(img['bufferView'])), formats=['PNG','JPEG']) as image:
+                    pixels += image.width*image.height
+                    if pixels > 32_000_000 or image.mode != 'RGB':
+                        raise ValueError('Expected opaque RGB maps, at most 32 megapixels in total')
+                    maps[source] = len(maps)
+                    out.write(struct.pack('<iii', -1, image.width, image.height))
+                    out.write(image.tobytes())
+            uv = array(prim['attributes']['TEXCOORD_0'], True).reshape(-1, 2)
+            ids = array(prim['indices'], False)
+            if ids.max() >= len(uv) or not np.isfinite(uv).all() or np.abs(uv).max() > 1e6:
+                raise ValueError('Invalid texture coordinates')
+            out.write(struct.pack('<iii', part, maps[source], len(ids)))
+            out.write(uv[ids].tobytes())
+            bindings.append(node['name'])
+        out.write(struct.pack('<iii', -2, 0, 0))
+    return bindings
+
+
 def embedded(doc):
     for node in doc['nodes']:
         if 'camera' not in node:
@@ -237,6 +296,17 @@ def incremental(command, stream, work, out, manifest):
 
 def render(args):
     validate_daylight(args.daylight)
+    width = getattr(args, 'edge_width', None)
+    contrast = getattr(args, 'face_contrast', None)
+    background = getattr(args, 'background', None)
+    if args.quality == 'viewport':
+        width = bounded(1.0 if width is None else width, 0, 3)
+        contrast = bounded(.12 if contrast is None else contrast, 0, 1)
+        background = '#3e3e3e' if background is None else background
+        if not re.fullmatch('#[0-9a-fA-F]{6}', background):
+            raise ValueError('Expected a viewport background in #RRGGBB')
+    elif any(v is not None for v in (width, contrast, background)):
+        raise ValueError('Edge width, face contrast and background require --quality viewport')
     panorama = getattr(args, 'panorama', False)
     size = args.size if args.size is not None else (4096 if panorama else 1920)
     bounded(size, 64, 8192 if panorama else 4096)
@@ -279,9 +349,16 @@ def render(args):
         manifest = dict(sceneId=scene_id, parts=len(doc['meshes']), triangles=count, shots=shots,
                         quality=args.quality, samples=args.samples, daylight=args.daylight,
                         adaptive=args.quality=='realistic' and not args.uniform and args.samples>=8)
+        if getattr(args, 'pipeline', None):
+            manifest['pipeline'] = args.pipeline
         if panorama:
             manifest['projection'] = 'equirectangular'
         command = [exe, str(args.samples), args.quality, *map(str, args.daylight), str(int(not args.uniform))]
+        if args.quality == 'viewport':
+            manifest['texturedParts'] = viewport_maps(work, doc, binary, args.materials)
+            command.extend(map(str, [width, contrast, *bytes.fromhex(background[1:])]))
+            manifest.update(edgeWidth=width, faceContrast=contrast, background=background,
+                            coverageSamples=16, samples=0, daylight=None)
         if getattr(args, 'incremental', False):
             incremental(command, stream, work, out, manifest)
             print(out/'manifest.json')
@@ -322,18 +399,26 @@ def main():
     parser.add_argument('--size',type=int,
                         help='Long edge 64–4096 (default 1920), or even panorama width 64–8192 (default 4096)')
     parser.add_argument('--samples',type=int,default=14,help='Maximum hemisphere samples, 1–128')
-    parser.add_argument('--quality', choices=['studio','realistic'], default='realistic')
+    parser.add_argument('--pipeline', choices=['opus-apresentacoes'],
+                        help='Prepare input for the Opus Apresentações pipeline')
+    parser.add_argument('--quality', choices=['studio','realistic','viewport'],
+                        help='Default: viewport for opus-apresentacoes, realistic otherwise')
+    parser.add_argument('--edge-width', type=float, help='Viewport stroke width in pixels, 0–3 (default 1)')
+    parser.add_argument('--face-contrast', type=float, help='Viewport face tone variation, 0–1 (default .12)')
+    parser.add_argument('--background', help='Viewport background #RRGGBB (default #3e3e3e)')
     parser.add_argument('--daylight', type=float, nargs=3, default=[.72,-.49,.24],
                         metavar=('X','Y','Z'), help='Direction toward daylight in world coordinates')
     parser.add_argument('--incremental', action='store_true',
                         help='Atomically publish PNGs as they finish, preserving them on partial failure')
     parser.add_argument('--uniform', action='store_true', help='Disable adaptive irradiance sampling')
     args=parser.parse_args()
+    if args.quality is None:
+        args.quality = 'viewport' if args.pipeline == 'opus-apresentacoes' else 'realistic'
     try:
         bounded(args.samples,1,128)
         render(args)
     except (ValueError, OSError, KeyError, IndexError, TypeError, ArithmeticError,
-            AttributeError, struct.error, subprocess.CalledProcessError) as error:
+            AttributeError, IndexError, Image.DecompressionBombError, struct.error, subprocess.CalledProcessError) as error:
         parser.error(str(error))
 
 
